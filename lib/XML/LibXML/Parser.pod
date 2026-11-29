@@ -629,8 +629,13 @@ one has to set a base URI, that is then used for the parsed document.
 
 /parser, html, reader/
 
-If this option is activated, libxml2 will store the line number of each element
-node in the parsed document. The line number can be obtained using the C<<<<<< line_number() >>>>>> method of the C<<<<<< XML::LibXML::Node >>>>>> class (for non-element nodes this may report the line number of the containing
+This option has no effect and is accepted only for backward compatibility. Line
+numbers are always recorded: libxml2 enables them by default, and they can no
+longer be turned off. Setting this option to a false value does not disable
+them, and the C<<<<<< line_numbers() >>>>>> method always returns 1.
+
+libxml2 stores the line number of each element node in the parsed document. The
+line number can be obtained using the C<<<<<< line_number() >>>>>> method of the C<<<<<< XML::LibXML::Node >>>>>> class (for non-element nodes this may report the line number of the containing
 element). The line numbers are also used for reporting positions of validation
 errors.
 

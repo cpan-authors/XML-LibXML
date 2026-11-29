@@ -3,7 +3,7 @@
 use strict;
 use warnings;
 
-use Test::More tests => 291;
+use Test::More tests => 284;
 
 use XML::LibXML;
 
@@ -34,11 +34,12 @@ my @all = qw(
   gdome
 );
 
-# TEST:$old=8
+# line_numbers is not in this list: it is a no-op that always returns 1
+# (tested in t/02parse.t), so it does not round-trip a value.
+# TEST:$old=7
 my %old = map { $_=> 1 } qw(
 recover
 pedantic_parser
-line_numbers
 load_ext_dtd
 complete_attributes
 expand_xinclude
