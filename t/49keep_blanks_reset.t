@@ -8,7 +8,7 @@
 use strict;
 use warnings;
 
-use Test::More tests => 7;
+use Test::More tests => 9;
 
 use XML::LibXML;
 use File::Temp qw(tempfile);
@@ -86,6 +86,24 @@ EOF
     close $io;
     is( $dom->serialize, $expected_with_blanks,
         'sixth parser (parse_fh): keep_blanks after no_blanks' );
+}
+
+# The keepBlanks global is still flipped around parse_balanced_chunk;
+# it must be restored afterwards or later parsers inherit it.
+# TEST
+{
+    my $parser = XML::LibXML->new( no_blanks => 1 );
+    my $frag = $parser->parse_balanced_chunk("<a>x</a>\n<b>y</b>");
+    is( $frag->serialize, "<a>x</a><b>y</b>",
+        "no_blanks parse_balanced_chunk strips whitespace" );
+}
+
+# TEST
+{
+    my $parser = XML::LibXML->new( keep_blanks => 1 );
+    my $dom = $parser->parse_string( $xml );
+    is( $dom->serialize, $expected_with_blanks,
+        "keep_blanks parse_string after no_blanks parse_balanced_chunk" );
 }
 
 # TEST
