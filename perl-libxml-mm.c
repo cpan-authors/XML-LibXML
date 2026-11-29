@@ -42,6 +42,15 @@ extern "C" {
 }
 #endif
 
+/* libxml2 2.9.8 made the name argument of xmlHashScanner, xmlHashDeallocator
+ * and xmlHashCopier const. Match whichever signature the headers declare so
+ * the callbacks below can be passed without casts. */
+#if LIBXML_VERSION >= 20908
+#define PMM_HASH_NAME_T const xmlChar
+#else
+#define PMM_HASH_NAME_T xmlChar
+#endif
+
 /**
  * this is a wrapper function that does the type evaluation for the
  * node. this makes the code a little more readable in the .XS
@@ -121,7 +130,7 @@ PmmFreeHashTable(xmlHashTablePtr table)
 extern SV* PROXY_NODE_REGISTRY_MUTEX;
 
 /* Utility method used by PmmDumpRegistry */
-void PmmRegistryDumpHashScanner(void * payload, void * data, const xmlChar * name)
+void PmmRegistryDumpHashScanner(void * payload, void * data, PMM_HASH_NAME_T * name)
 {
 	LocalProxyNodePtr lp = (LocalProxyNodePtr) payload;
 	ProxyNodePtr node = (ProxyNodePtr) lp->proxy;
@@ -215,7 +224,7 @@ PmmRegisterProxyNode(ProxyNodePtr proxy)
 /* PP: originally this was static inline void, but on AIX the compiler
    did not chew it, so I'm removing the inline */
 static void
-PmmRegistryHashDeallocator(void *payload, const xmlChar *name)
+PmmRegistryHashDeallocator(void *payload, PMM_HASH_NAME_T *name)
 {
 	Safefree((LocalProxyNodePtr) payload);
 }
@@ -279,7 +288,7 @@ PmmRegistryREFCNT_dec(ProxyNodePtr proxy)
  * internal, used by PmmCloneProxyNodes
  */
 void *
-PmmRegistryHashCopier(void *payload, const xmlChar *name)
+PmmRegistryHashCopier(void *payload, PMM_HASH_NAME_T *name)
 {
 	ProxyNodePtr proxy = ((LocalProxyNodePtr) payload)->proxy;
 	LocalProxyNodePtr lp;
