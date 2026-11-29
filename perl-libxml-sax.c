@@ -981,7 +981,7 @@ PSaxStartDocument(void * ctx)
             FREETMPS ;
             LEAVE ;
             CLEAR_SERROR_HANDLER
-            return 0;
+            return;
         }
 
         SPAGAIN;
@@ -1328,7 +1328,7 @@ PSaxCDATABlock(void *ctx, const xmlChar * ch, int len) {
             FREETMPS ;
             LEAVE ;
             CLEAR_SERROR_HANDLER
-            return 0;
+            return;
         }
 
         SPAGAIN;
@@ -1349,7 +1349,7 @@ PSaxCDATABlock(void *ctx, const xmlChar * ch, int len) {
             FREETMPS ;
             LEAVE ;
             CLEAR_SERROR_HANDLER
-            return 0;
+            return;
         }
 
         SPAGAIN;
