@@ -14,7 +14,7 @@ use locale;
 
 POSIX::setlocale(LC_ALL, "C");
 
-use Test::More tests => 532;
+use Test::More tests => 536;
 use IO::File;
 
 use XML::LibXML::Common qw(:libxml);
@@ -25,7 +25,7 @@ use constant XML_DECL => "<?xml version=\"1.0\"?>\n";
 
 use Errno qw(ENOENT);
 
-# TEST*531
+# TEST*535
 
 ##
 # test values
@@ -773,6 +773,19 @@ EOXML
 
     my $newkid = $root->appendChild( $doc->createElement( "bar" ) );
     is( $newkid->line_number(), 0, "line number is 0");
+
+    # Line numbers are always recorded; line_numbers() is a no-op kept for
+    # backward compatibility and cannot switch them off.
+    my $default_parser = XML::LibXML->new;
+    is( $default_parser->line_numbers(), 1, "line_numbers() always returns 1" );
+    my $default_doc = $default_parser->parse_string( $goodxml );
+    is( $default_doc->documentElement->line_number(), 2,
+        "line numbers recorded without enabling line_numbers" );
+
+    is( $default_parser->line_numbers(0), 1, "line_numbers(0) still returns 1" );
+    my $off_doc = $default_parser->parse_string( $goodxml );
+    is( $off_doc->documentElement->line_number(), 2,
+        "line_numbers(0) does not disable line numbers" );
 }
 
 SKIP: {

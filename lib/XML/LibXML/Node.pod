@@ -752,8 +752,8 @@ IMPORTANT: Due to limitations in the libxml2 library line numbers greater than
 Note: line_number() is special to XML::LibXML and not part of the DOM
 specification.
 
-If the line_numbers flag of the parser was not activated before parsing,
-line_number() will always return 0.
+Line numbers are always recorded during parsing; the parser's line_numbers
+option no longer affects this.
 
 
 

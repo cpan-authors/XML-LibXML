@@ -394,7 +394,6 @@ sub _clone {
   my ($self)=@_;
   my $new = ref($self)->new({
       recover => $self->{XML_LIBXML_RECOVER},
-      line_numbers => $self->{XML_LIBXML_LINENUMBERS},
       base_uri => $self->{XML_LIBXML_BASE_URI},
       gdome => $self->{XML_LIBXML_GDOME},
     });
@@ -649,10 +648,11 @@ sub pedantic_parser {
     return $self->__parser_option(XML_PARSE_PEDANTIC,@_);
 }
 
+# Line numbers are always recorded; libxml2 enables them by default and
+# disabling them required deprecated parser-context access. Kept as a
+# no-op for backward compatibility.
 sub line_numbers {
-    my $self = shift;
-    $self->{XML_LIBXML_LINENUMBERS} = shift if scalar @_;
-    return $self->{XML_LIBXML_LINENUMBERS};
+    return 1;
 }
 
 sub no_network {
