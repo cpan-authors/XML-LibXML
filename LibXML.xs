@@ -1984,6 +1984,9 @@ _parse_sax_fh(self, fh, dir = &PL_sv_undef)
             ctxt->sax = NULL;
             xmlFree(sax);
             PmmSAXCloseContext(ctxt);
+            if ( ctxt->myDoc != NULL ) {
+                xmlFreeDoc( ctxt->myDoc );
+            }
             xmlFreeParserCtxt(ctxt);
         }
         CLEANUP_ERROR_HANDLER;
@@ -2706,6 +2709,9 @@ _end_sax_push(self, pctxt)
         xmlFree(ctxt->sax);
         ctxt->sax = NULL;
         PmmSAXCloseContext(ctxt);
+        if ( ctxt->myDoc != NULL ) {
+            xmlFreeDoc( ctxt->myDoc );
+        }
         xmlFreeParserCtxt(ctxt);
         PmmNODE( SvPROXYNODE( pctxt ) ) = NULL;
 
@@ -2954,6 +2960,7 @@ _toString(self, format=0)
             else {
                 xmlAddPrevSibling(self->children, INT2PTR(xmlNodePtr,intSubset));
             }
+            self->intSubset = intSubset;
         }
 
         xmlSaveNoEmptyTags = oldTagFlag;
@@ -3038,6 +3045,7 @@ toFH( self, filehandler, format=0 )
             else {
                 xmlAddPrevSibling(self->children, INT2PTR(xmlNodePtr,intSubset));
             }
+            self->intSubset = intSubset;
         }
 
         xmlIndentTreeOutput = t_indent_var;
@@ -3673,32 +3681,19 @@ createAttributeNS( self, URI, pname, pvalue=&PL_sv_undef )
                 }
 
                 if ( ns == NULL ) {
-                    xmlFree(nsURI);
-                    xmlFree(localname);
-                    if ( prefix ) {
-                        xmlFree(prefix);
-                    }
-                    xmlFree(name);
-                    if ( value ) {
-                        xmlFree(value);
-                    }
-                    XSRETURN_UNDEF;
+                    RETVAL = &PL_sv_undef;
+                }
+                else {
+                    newAttr = xmlNewDocProp( self, localname, value );
+                    xmlSetNs((xmlNodePtr)newAttr, ns);
+
+                    RETVAL = PmmNodeToSv((xmlNodePtr)newAttr, PmmPROXYNODE(self) );
                 }
 
-                newAttr = xmlNewDocProp( self, localname, value );
-                xmlSetNs((xmlNodePtr)newAttr, ns);
-
-                RETVAL = PmmNodeToSv((xmlNodePtr)newAttr, PmmPROXYNODE(self) );
-
-                xmlFree(nsURI);
-                xmlFree(name);
                 if ( prefix ) {
                     xmlFree(prefix);
                 }
                 xmlFree(localname);
-                if ( value ) {
-                    xmlFree(value);
-                }
             }
             else {
                 xmlFree(nsURI);
@@ -3715,11 +3710,15 @@ createAttributeNS( self, URI, pname, pvalue=&PL_sv_undef )
             buffer = xmlEncodeEntitiesReentrant(self, value);
             newAttr = xmlNewDocProp( self, name, buffer );
             RETVAL = PmmNodeToSv((xmlNodePtr)newAttr,PmmPROXYNODE(self));
-            xmlFree(name);
             xmlFree(buffer);
-            if ( value ) {
-                xmlFree(value);
-            }
+        }
+
+        if (nsURI != NULL) {
+            xmlFree(nsURI);
+        }
+        xmlFree(name);
+        if (value != NULL) {
+            xmlFree(value);
         }
     OUTPUT:
         RETVAL
@@ -6740,6 +6739,7 @@ substringData( self, offset, length )
                 substr = xmlUTF8Strsub( data, offset, length );
                 RETVAL = C2Sv( (const xmlChar*)substr, NULL );
                 xmlFree( substr );
+                xmlFree( data );
             }
             else {
                 XSRETURN_UNDEF;
@@ -6874,6 +6874,10 @@ deleteData( self, offset, length )
 
                 domSetNodeValue( self, new );
                 xmlFree(new);
+            }
+
+            if ( data != NULL ) {
+                xmlFree(data);
             }
         }
 
