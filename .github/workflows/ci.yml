@@ -157,6 +157,10 @@ jobs:
       matrix:
         module:
           - 'XML::LibXSLT'
+          - 'XML::Atom'
+          - 'XML::LibXML::Simple'
+          - 'XML::Compile'
+          - 'HTML::HTML5::Parser'
 
     env:
       PERL_USE_UNSAFE_INC: 1
