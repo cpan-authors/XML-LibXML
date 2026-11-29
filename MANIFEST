@@ -162,6 +162,8 @@ t/44extent.t
 t/45regex.t
 t/46err_column.t
 t/47load_xml_callbacks.t
+t/48_charPtrPtr_prefix_list_elems.t
+t/48_context_refcnt_gh148.t
 t/48_gh_pr63_detect_undef_values.t
 t/48_memleak_rt_83744.t
 t/48_reader_undef_warning_on_empty_str_rt106830.t
@@ -174,8 +176,10 @@ t/48_rt55000.t
 t/48_rt93429_recover_2_in_html_parsing.t
 t/48_SAX_Builder_rt_91433.t
 t/48_security_oob_utf8_gh146.t
+t/48_security_toctou_charPtrPtr.t
 t/48importing_nodes_IDs_rt_69520.t
 t/49_load_html.t
+t/49_sax_parse_leaks.t
 t/49callbacks_returning_undef.t
 t/49global_extent.t
 t/49global_extent_after_no_network.t
@@ -183,6 +187,7 @@ t/49global_extent_lifecycle.t
 t/49global_extent_private.t
 t/49global_extent_reset.t
 t/49global_extent_with_no_network.t
+t/49keep_blanks_reset.t
 t/50devel.t
 t/51_parse_html_string_rt87089.t
 t/60error_prev_chain.t
@@ -192,6 +197,7 @@ t/62overload.t
 t/71overloads.t
 t/72destruction.t
 t/80registryleak.t
+t/82storable.t
 t/90shared_clone_failed_rt_91800.t
 t/90stack.t
 t/90threads.t
