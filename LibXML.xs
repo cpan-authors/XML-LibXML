@@ -1984,6 +1984,9 @@ _parse_sax_fh(self, fh, dir = &PL_sv_undef)
             ctxt->sax = NULL;
             xmlFree(sax);
             PmmSAXCloseContext(ctxt);
+            if ( ctxt->myDoc != NULL ) {
+                xmlFreeDoc( ctxt->myDoc );
+            }
             xmlFreeParserCtxt(ctxt);
         }
         CLEANUP_ERROR_HANDLER;
@@ -2706,6 +2709,9 @@ _end_sax_push(self, pctxt)
         xmlFree(ctxt->sax);
         ctxt->sax = NULL;
         PmmSAXCloseContext(ctxt);
+        if ( ctxt->myDoc != NULL ) {
+            xmlFreeDoc( ctxt->myDoc );
+        }
         xmlFreeParserCtxt(ctxt);
         PmmNODE( SvPROXYNODE( pctxt ) ) = NULL;
 
