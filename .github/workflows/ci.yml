@@ -393,7 +393,9 @@ jobs:
           cd libxml2-$LIBXML2_VERSION
           mkdir build
           cd build
-          ../configure --without-python --prefix=$LIBXML2_INSTALL_DIR
+          # GCC 15+ defaults to C23, where `int f()` means "no args"; old
+          # libxml2 (2.9.1 threads.c) declares pthread prototypes that way.
+          CFLAGS="-O2 -std=gnu17" ../configure --without-python --prefix=$LIBXML2_INSTALL_DIR
           make -j$(nproc)
           make install
       - name: Install deps
