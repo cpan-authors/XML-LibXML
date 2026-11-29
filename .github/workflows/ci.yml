@@ -25,11 +25,11 @@ jobs:
         run: |
           sudo apt-get update -y ||:
           sudo apt-get --no-install-recommends -y install libxml2-dev
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: perl -V
         run: perl -V
       - name: Install deps
-        uses: perl-actions/install-with-cpm@v1
+        uses: perl-actions/install-with-cpm@v2
         with:
           sudo: true
           cpanfile: ".github/cpanfile"
@@ -52,7 +52,7 @@ jobs:
         run: |
           sudo apt-get update -y ||:
           sudo apt-get --no-install-recommends -y install libxml2-dev lcov
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: perl -V
         run: perl -V
       - name: Install deps
@@ -97,7 +97,7 @@ jobs:
           lcov --remove xs_coverage.lcov '/usr/*' --output-file xs_coverage.lcov --rc lcov_branch_coverage=1 || true
           lcov --list xs_coverage.lcov || true
       - name: Upload Perl coverage to Codecov
-        uses: codecov/codecov-action@v5
+        uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: cover_db/cover.json
@@ -105,7 +105,7 @@ jobs:
           name: perl-coverage
         continue-on-error: true
       - name: Upload XS/C coverage to Codecov
-        uses: codecov/codecov-action@v5
+        uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: xs_coverage.lcov
@@ -126,7 +126,7 @@ jobs:
         run: |
           sudo apt-get update -y ||:
           sudo apt-get --no-install-recommends -y install libxml2-dev libasan8
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: perl -V
         run: perl -V
       - name: Install deps
@@ -167,7 +167,7 @@ jobs:
         run: |
           sudo apt-get update -y ||:
           sudo apt-get --no-install-recommends -y install libxml2-dev libxslt1-dev
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: perl -V
         run: perl -V
       - name: Install deps
@@ -223,11 +223,11 @@ jobs:
         run: |
           apt-get update -y ||:
           apt-get -y --no-install-recommends install libxml2-dev
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: perl -V
         run: perl -V
       - name: Install deps
-        uses: perl-actions/install-with-cpanm@v1
+        uses: perl-actions/install-with-cpanm@v2
         with:
           sudo: false
           cpanfile: ".github/cpanfile"
@@ -257,7 +257,7 @@ jobs:
             pkginstall: pkgin -y install libxml2 pkg-config perl || true
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         timeout-minutes: 5
 
       - name: Test on ${{ matrix.os.name }}
@@ -288,7 +288,7 @@ jobs:
       DEVELOPER: 1
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Install dependencies
         run: |
           dnf -y install perl libxml2-devel git make gcc patch pkgconf-pkg-config
@@ -319,7 +319,7 @@ jobs:
       DEVELOPER: 1
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Set up Perl
         run: brew install perl
       - name: libxml2 version
@@ -343,7 +343,7 @@ jobs:
       DEVELOPER: 1
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Set up Perl
         run: |
           choco install strawberryperl
@@ -386,7 +386,7 @@ jobs:
         libxml2-version: [ 2.9.1, 2.9.14, 2.10.4, 2.11.9, 2.12.10, 2.13.9, 2.14.6, 2.15.3 ]
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: install libxml2
         run: |
           curl -L https://download.gnome.org/sources/libxml2/${LIBXML2_VERSION%.*}/libxml2-$LIBXML2_VERSION.tar.xz |tar xJf -
@@ -399,7 +399,7 @@ jobs:
           make -j$(nproc)
           make install
       - name: Install deps
-        uses: perl-actions/install-with-cpanm@v1
+        uses: perl-actions/install-with-cpanm@v2
         with:
           cpanfile: ".github/cpanfile"
       - run: perl Makefile.PL "INC=-I$LIBXML2_INSTALL_DIR/include/libxml2" "LIBS=-L$LIBXML2_INSTALL_DIR/lib -lxml2"
@@ -419,7 +419,7 @@ jobs:
         run: |
           sudo apt-get update -y ||:
           sudo apt-get --no-install-recommends -y install libxml2-dev
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Install deps
         uses: perl-actions/install-with-cpm@v2
         with:
