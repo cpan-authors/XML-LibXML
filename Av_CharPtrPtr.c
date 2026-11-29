@@ -26,8 +26,11 @@ char ** XS_unpack_charPtrPtr(SV* rv )
 	AV *av;
 	SV **ssv;
 	char **s;
+	char *p;
+	STRLEN len;
 	int avlen;
 	int x;
+	int n;
 
 	if( SvROK( rv ) && (SvTYPE(SvRV(rv)) == SVt_PVAV) )
 		av = (AV*)SvRV(rv);
@@ -48,23 +51,33 @@ char ** XS_unpack_charPtrPtr(SV* rv )
 		warn("XS_unpack_charPtrPtr: unable to malloc char**");
 		return( (char**)NULL );
 	}
+	/* n counts the slots actually filled.  Undefined elements are
+	 * skipped rather than stored as NULL: consumers stop at the first
+	 * NULL, so a hole would silently drop every later entry.
+	 */
+	n = 0;
 	for( x = 0; x <= avlen; ++x ){
 		ssv = av_fetch( av, x, 0 );
-		if( ssv != NULL ){
-			if( SvPOK( *ssv ) ){
-				s[x] = (char *)safemalloc( SvCUR(*ssv) + 1 );
-				if( s[x] == NULL )
-					warn("XS_unpack_charPtrPtr: unable to malloc char*");
-				else
-					strcpy( s[x], SvPV( *ssv, PL_na ) );
-			}
-			else
-				warn("XS_unpack_charPtrPtr: array elem %d was not a string.", x );
+		if( ssv == NULL ){
+			warn("XS_unpack_charPtrPtr: array elem %d is undefined, skipped", x );
+			continue;
 		}
-		else
-			s[x] = (char*)NULL;
+		/* Run get-magic exactly once, before testing definedness, so
+		 * tied/magical elements are judged by their fetched value and
+		 * the length we allocate matches the bytes we copy.
+		 */
+		SvGETMAGIC( *ssv );
+		if( !SvOK( *ssv ) ){
+			warn("XS_unpack_charPtrPtr: array elem %d is undefined, skipped", x );
+			continue;
+		}
+		p = SvPV_nomg( *ssv, len );
+		s[n] = (char *)safemalloc( len + 1 );
+		memcpy( s[n], p, len );
+		s[n][len] = '\0';
+		++n;
 	}
-	s[x] = (char*)NULL; /* sentinel */
+	s[n] = (char*)NULL; /* sentinel */
 	return( s );
 }
 
