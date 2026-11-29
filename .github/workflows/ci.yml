@@ -260,14 +260,18 @@ jobs:
       - uses: actions/checkout@v7
         timeout-minutes: 5
 
-      - name: Test on ${{ matrix.os.name }}
+      - name: Start ${{ matrix.os.name }} VM
         uses: cross-platform-actions/action@v1
-        timeout-minutes: 15
+        timeout-minutes: 10
         with:
           operating_system: ${{ matrix.os.name }}
           version: ${{ matrix.os.version }}
           shell: bash
-          run: |
+
+      - name: Test on ${{ matrix.os.name }}
+        shell: cpa.sh {0}
+        timeout-minutes: 15
+        run: |
             sudo ${{ matrix.os.pkginstall }}
             pkg-config --modversion libxml-2.0 2>/dev/null || xml2-config --version 2>/dev/null || true
             curl -L https://cpanmin.us | sudo perl - --notest Alien::Libxml2 XML::NamespaceSupport XML::SAX XML::SAX::Base
