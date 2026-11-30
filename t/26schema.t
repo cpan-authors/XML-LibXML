@@ -15,7 +15,7 @@ use Test::More;
 use XML::LibXML;
 
 if ( XML::LibXML::LIBXML_VERSION >= 20510 ) {
-    plan tests => 16;
+    plan tests => 22;
 }
 else {
     plan skip_all => 'No Schema Support compiled.';
@@ -178,4 +178,64 @@ EOF
     # TEST
     like( $@, qr{validate expects a Document, DocumentFragment, or Element node},
           'validate() with text node gives descriptive error' );
+}
+
+# 8 every top-level element of a DocumentFragment is validated
+{
+    my $schema = XML::LibXML::Schema->new(string => <<'EOF');
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:element name="a" type="xs:string"/>
+</xs:schema>
+EOF
+    my $parser = XML::LibXML->new;
+
+    my $frag = $parser->parse_balanced_chunk('<a>one</a> <!-- c --> <a>two</a>');
+    my $result = eval { $schema->validate($frag) };
+    # TEST
+    is( $result, 0, 'fragment with several valid elements validates' );
+    # TEST
+    is( scalar( () = $frag->childNodes ), 5, 'validate() leaves the fragment untouched' );
+
+    $frag = $parser->parse_balanced_chunk('<a>ok</a><zzz bogus="1"/>');
+    eval { $schema->validate($frag) };
+    # TEST
+    like( $@, qr{zzz}, 'invalid element after a valid one is reported' );
+
+    eval { $schema->validate( XML::LibXML::DocumentFragment->new ) };
+    # TEST
+    like( $@, qr{no document element}, 'fragment without elements fails' );
+}
+
+# 9 identity-constraint errors on a fragment (crashed when the fragment was
+# cast to xmlDoc, because libxml2 reads doc->URL when reporting them)
+{
+    my $schema = XML::LibXML::Schema->new(string => <<'EOF');
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:element name="r">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="k" maxOccurs="unbounded">
+          <xs:complexType><xs:attribute name="id"/></xs:complexType>
+        </xs:element>
+        <xs:element name="ref" maxOccurs="unbounded">
+          <xs:complexType><xs:attribute name="to"/></xs:complexType>
+        </xs:element>
+      </xs:sequence>
+    </xs:complexType>
+    <xs:key name="K"><xs:selector xpath="k"/><xs:field xpath="@id"/></xs:key>
+    <xs:keyref name="R" refer="K"><xs:selector xpath="ref"/><xs:field xpath="@to"/></xs:keyref>
+  </xs:element>
+</xs:schema>
+EOF
+    my $parser = XML::LibXML->new;
+
+    my $frag = $parser->parse_balanced_chunk(qq{<r>\n<k id="a"/>\n<ref to="nope"/>\n</r>});
+    eval { $schema->validate($frag) };
+    # TEST
+    like( $@, qr{No match found for key-sequence}, 'keyref error in fragment is reported' );
+
+    $frag = $parser->parse_balanced_chunk(qq{<r><k id="a"/><ref to="a"/></r>});
+    my $result = eval { $schema->validate($frag) };
+    # TEST
+    is( $result, 0, 'fragment satisfying keyref validates' );
 }

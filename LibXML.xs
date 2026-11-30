@@ -7754,9 +7754,56 @@ validate( self, node )
                                   (xmlSchemaValidityWarningFunc)LibXML_error_handler_ctx,
                                   saved_error );
 
-        if (node->type == XML_DOCUMENT_NODE
-            || node->type == XML_DOCUMENT_FRAG_NODE) {
+        if (node->type == XML_DOCUMENT_NODE) {
             RETVAL = xmlSchemaValidateDoc(vctxt, (xmlDocPtr)node);
+        }
+        else if (node->type == XML_DOCUMENT_FRAG_NODE) {
+            /* A fragment is not an xmlDoc and must never be cast to one:
+             * libxml2 reads xmlDoc-only fields (e.g. doc->URL when
+             * reporting keyref errors), which lie past the end of an
+             * xmlNode.  Its nodes may also have no owner document, so
+             * xmlSchemaValidateOneElement cannot be used either.  Validate
+             * a copy of each top-level element as the root of a scratch
+             * document instead.  Non-element children are ignored. */
+            xmlNodePtr child;
+            xmlNodePtr copy;
+            xmlNodePtr old;
+            xmlDocPtr tmp;
+            int rc;
+            int seen_element = 0;
+
+            RETVAL = -1;
+            tmp = xmlNewDoc(BAD_CAST "1.0");
+            if (tmp != NULL) {
+                RETVAL = 0;
+                if (node->doc != NULL && node->doc->URL != NULL) {
+                    tmp->URL = xmlStrdup(node->doc->URL);
+                }
+                for (child = node->children; child != NULL; child = child->next) {
+                    if (child->type != XML_ELEMENT_NODE) {
+                        continue;
+                    }
+                    seen_element = 1;
+                    copy = xmlDocCopyNode(child, tmp, 1);
+                    if (copy == NULL) {
+                        RETVAL = -1;
+                        break;
+                    }
+                    old = xmlDocSetRootElement(tmp, copy);
+                    if (old != NULL) {
+                        xmlFreeNode(old);
+                    }
+                    rc = xmlSchemaValidateDoc(vctxt, tmp);
+                    if (rc != 0 && RETVAL == 0) {
+                        RETVAL = rc;
+                    }
+                }
+                if (!seen_element) {
+                    /* Same "no document element" error as an empty doc. */
+                    RETVAL = xmlSchemaValidateDoc(vctxt, tmp);
+                }
+                xmlFreeDoc(tmp);
+            }
         }
         else if (node->type == XML_ELEMENT_NODE) {
             RETVAL = xmlSchemaValidateOneElement(vctxt, node);

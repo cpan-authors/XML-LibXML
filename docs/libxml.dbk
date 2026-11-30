@@ -5898,6 +5898,18 @@ $xmlschema = XML::LibXML::Schema-&gt;new( string =&gt; $xmlschemastring, no_netw
                         die() and report the errors found. Because of this
                         validate() should be always evaluated.</para>
 
+                    <para>An <xref linkend="XML-LibXML-Element"/> or an
+                        <xref linkend="XML-LibXML-DocumentFragment"/> (e.g. as
+                        returned by parse_balanced_chunk()) may be passed
+                        instead. For a fragment, every top-level element is
+                        validated as if it were the root of its own document;
+                        text, comments and processing instructions at the top
+                        level are ignored, and document-wide constraints such
+                        as ID uniqueness are not checked across sibling
+                        elements. A fragment without any element children
+                        fails validation. Passing any other kind of node is an
+                        error.</para>
+
                 </listitem>
             </varlistentry>
         </variablelist>
