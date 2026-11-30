@@ -4,7 +4,7 @@ use strict;
 use warnings;
 
 # Should be 137.
-use Test::More tests => 140;
+use Test::More tests => 154;
 
 use XML::LibXML;
 use XML::LibXML::Common qw(:libxml);
@@ -602,4 +602,99 @@ print "# 12. namespace reconciliation during cross-document adoption\n";
     # TEST
     is($node->getAttributeNS('http://ns1.example.com', 'attr'), 'val',
        'namespaced attribute preserved after cross-document adoption');
+}
+
+print "# 13. addSibling reconciles namespaces across documents (GH #302)\n";
+{
+    my $doc = XML::LibXML->load_xml(string => '<r><a/></r>');
+    my $a   = $doc->documentElement->firstChild;
+    my $d2  = XML::LibXML->load_xml(string => '<q xmlns:p="urn:p"><p:x/></q>');
+    my $x_src = $d2->documentElement->firstChild;
+
+    $a->addSibling($x_src);
+    my $x = $doc->documentElement->lastChild;
+
+    # TEST
+    is($x->namespaceURI, 'urn:p',
+       'addSibling: namespace URI preserved before source doc freed');
+    # TEST
+    is($x->prefix, 'p',
+       'addSibling: prefix preserved before source doc freed');
+
+    my $serial = $doc->documentElement->toString;
+    # TEST
+    like($serial, qr/xmlns:p="urn:p"/,
+       'addSibling: xmlns declaration present in serialization');
+
+    undef $d2;
+
+    # TEST
+    is($x->namespaceURI, 'urn:p',
+       'addSibling: namespace URI survives source doc destruction');
+    # TEST
+    is($x->prefix, 'p',
+       'addSibling: prefix survives source doc destruction');
+}
+
+print "# 14. addChild reconciles namespaces across documents (GH #302)\n";
+{
+    my $doc = XML::LibXML->load_xml(string => '<r/>');
+    my $d2  = XML::LibXML->load_xml(string => '<q xmlns:p="urn:p"><p:x p:a="1"/></q>');
+    my $x_src = $d2->documentElement->firstChild;
+
+    $doc->documentElement->addChild($x_src);
+    my $x = $doc->documentElement->firstChild;
+
+    # TEST
+    is($x->namespaceURI, 'urn:p',
+       'addChild: namespace URI preserved');
+    # TEST
+    is($x->getAttributeNS('urn:p', 'a'), '1',
+       'addChild: namespaced attribute preserved');
+
+    my $serial = $doc->documentElement->toString;
+    # TEST
+    like($serial, qr/xmlns:p="urn:p"/,
+       'addChild: xmlns declaration present in serialization');
+
+    undef $d2;
+
+    # TEST
+    is($x->namespaceURI, 'urn:p',
+       'addChild: namespace URI survives source doc destruction');
+    # TEST
+    is($x->getAttributeNS('urn:p', 'a'), '1',
+       'addChild: namespaced attribute survives source doc destruction');
+}
+
+print "# 15. namespaced attribute moved across documents (GH #302)\n";
+{
+    my $doc = XML::LibXML->load_xml(string => '<r/>');
+    my $d2  = XML::LibXML->load_xml(string => '<q xmlns:p="urn:p" p:a="1"/>');
+    $doc->documentElement->addChild(
+        $d2->documentElement->getAttributeNodeNS('urn:p', 'a'));
+    undef $d2;
+
+    my $root = $doc->documentElement;
+    # TEST
+    is($root->getAttributeNS('urn:p', 'a'), '1',
+       'addChild attr: namespace survives source doc destruction');
+    # TEST
+    is($root->toString, '<r xmlns:p="urn:p" p:a="1"/>',
+       'addChild attr: namespace declared on target element');
+}
+{
+    my $doc = XML::LibXML->load_xml(string => '<r x="1"/>');
+    my $d2  = XML::LibXML->load_xml(string => '<q xmlns:p="urn:p" p:a="1"/>');
+    $doc->documentElement->getAttributeNode('x')->addSibling(
+        $d2->documentElement->getAttributeNodeNS('urn:p', 'a'));
+    undef $d2;
+
+    my $root = $doc->documentElement;
+    # TEST
+    is($root->getAttributeNS('urn:p', 'a'), '1',
+       'addSibling attr: namespace survives source doc destruction');
+    # TEST
+    is($root->toString, '<r xmlns:p="urn:p" x="1" p:a="1"/>',
+       'addSibling attr: namespace declared on target element');
 }

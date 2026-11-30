@@ -5262,6 +5262,21 @@ addChild( self, nNode )
         }
 
         xmlUnlinkNode(nNode);
+        if ( nNode->doc != self->doc ) {
+            /* move the node into this document; libxml2 resolves its
+             * namespaces against the new parent */
+            if ( PmmIsPSVITainted(nNode->doc) ) {
+                PmmInvalidatePSVI(self->doc);
+            }
+#if LIBXML_VERSION >= 20620
+            if ( xmlDOMWrapAdoptNode( NULL, nNode->doc, nNode,
+                                      self->doc, self, 0 ) != 0 ) {
+                croak( "Error: addChild failed to adopt node!\n" );
+            }
+#else
+            domImportNode( self->doc, nNode, 1, 1 );
+#endif
+        }
         proxy = PmmPROXYNODE(nNode);
         retval = xmlAddChild( self, nNode );
 
@@ -5294,6 +5309,7 @@ addSibling( self, nNode )
         xmlNodePtr parent = NULL;
         xmlAttrPtr replaced = NULL;
         ProxyNodePtr proxy = NULL;
+        int adopt_failed = 0;
     CODE:
         if ( nNode->type == XML_DOCUMENT_FRAG_NODE ) {
             croak("Adding document fragments with addSibling not yet supported!");
@@ -5329,6 +5345,32 @@ addSibling( self, nNode )
                     anchor = self->prev != NULL ? self->prev : self->next;
                 }
                 xmlUnlinkNode( (xmlNodePtr)replaced );
+            }
+        }
+
+        if ( nNode->doc != self->doc ) {
+            /* move the node into this document; libxml2 resolves its
+             * namespaces against the new parent */
+            if ( PmmIsPSVITainted(nNode->doc) ) {
+                PmmInvalidatePSVI(self->doc);
+            }
+#if LIBXML_VERSION >= 20620
+            /* xmlDOMWrapAdoptNode doesn't take DTD nodes */
+            if ( nNode->type != XML_DTD_NODE ) {
+                adopt_failed = xmlDOMWrapAdoptNode( NULL, nNode->doc, nNode,
+                                                    self->doc, self->parent,
+                                                    0 ) != 0;
+            }
+            else
+#endif
+            {
+                adopt_failed = domImportNode( self->doc, nNode, 1, 1 ) == NULL;
+            }
+            if ( adopt_failed ) {
+                if ( replaced != NULL ) {
+                    xmlAddChild( parent, (xmlNodePtr)replaced );
+                }
+                XSRETURN_UNDEF;
             }
         }
 

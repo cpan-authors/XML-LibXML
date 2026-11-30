@@ -185,12 +185,34 @@ jobs:
           make -j$(nproc)
           sudo make install
       - name: Test downstream module
+        if: matrix.module != 'XML::Compile'
         uses: perl-actions/install-with-cpm@v2
         with:
           sudo: true
           install: ${{ matrix.module }}
           tests: true
           verbose: true
+      # XML::Compile's t/51any.t expects an undeclared b: prefix in the
+      # serialization of an attribute moved in from another document;
+      # since GH #302, XML::LibXML declares the attribute's namespace on
+      # the element. Skip that one file and run the rest. Remove this
+      # special case once XML::Compile's test accepts both outputs.
+      - name: Install XML::Compile and its prereqs
+        if: matrix.module == 'XML::Compile'
+        uses: perl-actions/install-with-cpm@v2
+        with:
+          sudo: true
+          install: XML::Compile
+          tests: false
+      - name: Test XML::Compile (except t/51any.t)
+        if: matrix.module == 'XML::Compile'
+        run: |
+          url=$(curl -fsSL https://fastapi.metacpan.org/v1/download_url/XML::Compile | jq -r .download_url)
+          echo "Testing $url"
+          mkdir xml-compile
+          curl -fsSL "$url" | tar xz -C xml-compile --strip-components=1
+          cd xml-compile
+          prove -l $(ls t/*.t | grep -v '^t/51any\.t$')
 
   perl-versions:
     runs-on: ubuntu-latest
