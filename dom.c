@@ -30,8 +30,7 @@ domClearPSVI(xmlNodePtr tree) {
         tree->psvi = NULL;
         prop = tree->properties;
         while (prop != NULL) {
-            if (tree->type == XML_ATTRIBUTE_NODE)
-                ((xmlAttrPtr) prop)->psvi = NULL;
+            prop->psvi = NULL;
             domClearPSVIInList(prop->children);
             prop = prop->next;
         }
