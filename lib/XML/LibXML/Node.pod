@@ -224,9 +224,9 @@ function called on that node.
 
 
   my $t1 = $doc->createTextNode( "foo" );
-   my $t2 = $doc->createTextNode( "bar" );
-   $t1->addChild( $t2 );       # is OK
-   my $val = $t2->nodeValue(); # will fail, script dies
+  my $t2 = $doc->createTextNode( "bar" );
+  $t1->addChild( $t2 );       # is OK
+  my $val = $t2->nodeValue(); # will fail, script dies
 
 Also addChild() will not check if the added node belongs to the same document
 as the node it will be added to. This could lead to inconsistent documents and
