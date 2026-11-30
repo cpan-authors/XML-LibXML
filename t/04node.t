@@ -10,7 +10,7 @@
 
 # since all tests are run on a preparsed
 
-use Test::More tests => 252;
+use Test::More tests => 256;
 
 use XML::LibXML;
 use XML::LibXML::Common qw(:libxml);
@@ -928,9 +928,8 @@ EOF
 
 {
     # GH #301: addSibling with a node that is already the last sibling.
-    # libxml2 <= 2.12 corrupts the tree (elements) or segfaults (text
-    # nodes via self-merge) because xmlAddSibling checks cur==elem
-    # before jumping cur to parent->last.
+    # Before 2.13, xmlAddSibling links such a node after itself: element
+    # trees get corrupted, text nodes are merged into themselves and freed.
 
     # Element case: node stays in place, tree not corrupted.
     my $doc = XML::LibXML->new->parse_string('<r><a/><b/></r>');
@@ -944,10 +943,13 @@ EOF
     # TEST
     is( scalar(@cn), 2, 'addSibling last sibling element: child count unchanged' );
     # TEST
-    ok( !$b->isSameNode($b->nextSibling // XML::LibXML::Element->new('x')),
-        'addSibling last sibling element: no self-loop in nextSibling' );
+    ok( !defined $b->nextSibling, 'addSibling last sibling element: no self-loop in nextSibling' );
+    my $a_next = $a->nextSibling;
+    # TEST
+    ok( defined $a_next && $a_next->isSameNode($b),
+        'addSibling last sibling element: previous sibling still links to it' );
 
-    # Text case: would segfault on libxml2 <= 2.12 without the guard.
+    # Text case: segfaulted before 2.13 without the fix.
     $doc = XML::LibXML->new->parse_string('<r><a/>tail</r>');
     $r   = $doc->documentElement;
     $a   = $r->firstChild;
@@ -958,6 +960,20 @@ EOF
     @cn = $r->childNodes;
     # TEST
     is( scalar(@cn), 2, 'addSibling last sibling text: child count unchanged' );
+
+    # Attribute case: before 2.13 the last attribute was dropped from its
+    # element.
+    $doc = XML::LibXML->new->parse_string('<r x="1" y="2"/>');
+    $r   = $doc->documentElement;
+    my ($x, $y) = $r->attributes;
+    $ret = $x->addSibling($y);
+    # TEST
+    is( $ret->nodeName, 'y', 'addSibling last attribute: returns the node' );
+    # TEST
+    is( $r->getAttribute('y'), '2', 'addSibling last attribute: still on the element' );
+    my @attrs = $r->attributes;
+    # TEST
+    is( scalar(@attrs), 2, 'addSibling last attribute: attribute count unchanged' );
 }
 
 {
