@@ -4,6 +4,27 @@
 
 XML::LibXML is a Perl XS binding to the Gnome libxml2 C library, providing a full DOM, XPath, SAX, RelaxNG/Schema validation, and streaming Reader interface for XML processing. It is a mature CPAN distribution.
 
+## ⚠️ THIS IS A BINDING — DO NOT REIMPLEMENT LIBXML2 ⚠️
+
+**XML::LibXML is an interface to libxml2. Its job is to expose libxml2 to Perl, not to reproduce, predict, or patch over libxml2's internal logic.** This rule applies to every fix, feature, and review in this repo, and it takes priority over "the quickest way to make the test pass."
+
+Before writing C/XS that touches libxml2 data structures, ask: **does libxml2 already have a function that does this?** If it does, call it and act on its documented return value. Hand-written copies of upstream logic drift from upstream across the 2.9–2.15 range we support, and that drift has repeatedly produced use-after-free, double-free, and leak bugs in this binding.
+
+**Do:**
+- Call the public libxml2 API (`xmlDOMWrapAdoptNode`, `xmlDOMWrapReconcileNamespaces`, `xmlAddChild`, `xmlSetNsProp`, `xmlSearchNsByHref`, …) and react to what it returns, e.g. whether `xmlAddChild` returned a different node because it merged text.
+- Combine upstream primitives when no single one fits. Keep the binding's own code to the minimum glue, e.g. restoring a field that a documented upstream call drops.
+- Match how sibling code paths already do it. If the move path uses an upstream primitive, the copy path should too.
+- When libxml2 genuinely can't do something, say so in a comment that names the libxml2 function and its limitation, and keep the workaround small.
+
+**Do not:**
+- Edit libxml2's internal linked lists or ownership chains by hand (`doc->oldNs`, `node->nsDef`, `properties`, `children`/`last`, dictionary-owned strings), or work out by hand which namespace, string, or node libxml2 should own.
+- Predict libxml2's behaviour instead of observing it, for example deciding in advance whether `xmlAddSibling` will merge adjacent text nodes (the root cause of the double-free in GH #246), or redoing `xmlInsertProp`'s attribute lookup.
+- Rely on an upstream function's *side effects* (e.g. calling `xmlSearchNsByHref` only so that it sets up `doc->oldNs`) or on internal/static libxml2 functions.
+- Copy algorithms out of libxml2's `tree.c`/`parser.c` into `dom.c` or `LibXML.xs`.
+- Build new XML-processing functionality in C/XS that libxml2 doesn't provide. Perl-side conveniences over existing libxml2 capabilities (iterators, tied hashes, etc.) are fine; new API surface should map onto what libxml2 can do.
+
+**When reviewing**, flag any reimplementation of upstream logic as a finding, even if the tests pass. To verify libxml2 behaviour, read its source or write a small C program against each locally available libxml2 version. Don't guess.
+
 ## Build and Test
 
 ```bash
