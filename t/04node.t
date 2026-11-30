@@ -10,8 +10,7 @@
 
 # since all tests are run on a preparsed
 
-# Should be 166.
-use Test::More tests => 215;
+use Test::More tests => 228;
 
 use XML::LibXML;
 use XML::LibXML::Common qw(:libxml);
@@ -747,12 +746,15 @@ EOF
 
 {
     # RT #94149
-    # https://rt.cpan.org/Ticket/Display.html?id=94149
+    # https://rt.cpan.org/Public/Bug/Display.html?id=94149
 
     my $orig = XML::LibXML::Text->new('Double ');
-    my $ret = $orig->addSibling(XML::LibXML::Text->new('Free'));
+    my $free = XML::LibXML::Text->new('Free');
+    my $ret = $orig->addSibling($free);
     # TEST
     is( $ret->textContent, 'Double Free', 'merge text nodes with addSibling' );
+    # TEST
+    ok( !eval { $free->nodeName; 1 }, 'merge text nodes with addSibling: merged-away handle is invalidated' );
 }
 
 {
@@ -850,4 +852,76 @@ EOF
         is( join( ',', map { $_->nodeName } $s->attributes ), 'b,c',
             "addSibling attached attr ($label): removed from source element" );
     }
+}
+{
+    # GH #246
+    # addSibling double-free when text merging happens via parent's last child.
+    # xmlAddSibling navigates to parent->last before merging; the old code only
+    # checked self->type, missing merges triggered by the last sibling.
+
+    my $div = XML::LibXML::Element->new("div");
+    $div->addChild(XML::LibXML::Element->new("font"));
+    my $font = XML::LibXML::Element->new("font");
+    $div->addChild($font);
+    my $text1 = XML::LibXML::Text->new("Ok");
+    my $text2 = XML::LibXML::Text->new("not ok");
+    $font->addSibling($text1);
+    $font->addSibling($text2);
+
+    my @cn = $div->childNodes;
+    # TEST
+    is( scalar(@cn), 3, 'addSibling text merge via last sibling: child count' );
+    # TEST
+    is( $cn[2]->nodeType, XML_TEXT_NODE, 'addSibling text merge via last sibling: node type' );
+    # TEST
+    is( $cn[2]->textContent, 'Oknot ok', 'addSibling text merge via last sibling: merged content' );
+    # TEST
+    ok( !eval { $text2->nodeName; 1 }, 'addSibling text merge via last sibling: merged-away handle is invalidated' );
+}
+
+
+{
+    # GH #246: a text node merged away by addSibling may come from another
+    # document or from elsewhere in the same tree. Its handle must be
+    # invalidated, and dropping it must release its old owner cleanly.
+
+    my $parser = XML::LibXML->new;
+
+    # From another document.
+    my $doc  = $parser->parse_string('<r><e/>t1</r>');
+    my $doc2 = $parser->parse_string('<q>other</q>');
+    my $text = $doc2->documentElement->firstChild;
+    my ($e)  = $doc->findnodes('//e');
+    my $ret  = $e->addSibling($text);
+    # TEST
+    is( $ret->textContent, 't1other', 'addSibling merge from other doc: merged content' );
+    # TEST
+    ok( !eval { $text->nodeName; 1 }, 'addSibling merge from other doc: merged-away handle is invalidated' );
+    # TEST
+    is( $doc2->documentElement->toString, '<q/>', 'addSibling merge from other doc: source document no longer has the node' );
+    undef $text;
+    undef $doc2;
+    # TEST
+    is( $doc->documentElement->toString, '<r><e/>t1other</r>', 'addSibling merge from other doc: target intact after source freed' );
+
+    # From elsewhere in the same tree.
+    $doc  = $parser->parse_string('<r><e>in</e>tail</r>');
+    ($e)  = $doc->findnodes('//e');
+    $text = $e->firstChild;
+    $ret  = $e->addSibling($text);
+    # TEST
+    is( $doc->documentElement->toString, '<r><e/>tailin</r>', 'addSibling merge from same tree: tree updated' );
+    # TEST
+    ok( !eval { $text->nodeName; 1 }, 'addSibling merge from same tree: merged-away handle is invalidated' );
+    undef $text;
+    # TEST
+    is( $ret->textContent, 'tailin', 'addSibling merge from same tree: returned node usable after handle dropped' );
+}
+
+{
+    # addSibling returns undef when libxml2 rejects the insertion.
+    my $elem = XML::LibXML::Element->new('e');
+    my $ret  = $elem->addSibling($elem);
+    # TEST
+    ok( !defined $ret, 'addSibling with itself returns undef' );
 }

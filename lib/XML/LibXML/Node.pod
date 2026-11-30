@@ -266,6 +266,12 @@ code to XML::LibXML.
 addSibling() allows adding an additional node to the end of a nodelist, defined
 by the given node.
 
+addSibling() uses libxml2's own xmlAddSibling() function. If $newNode is a text
+node and the last node of that nodelist is a text node as well, $newNode will
+be merged into it and removed from memory. In that case the merged node is
+returned, and the perl instance of $newNode is still available but XML::LibXML
+will refuse to run any function called on it.
+
 
 =item cloneNode
 
