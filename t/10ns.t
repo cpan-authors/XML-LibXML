@@ -4,7 +4,7 @@ use strict;
 use warnings;
 
 # Should be 137.
-use Test::More tests => 150;
+use Test::More tests => 154;
 
 use XML::LibXML;
 use XML::LibXML::Common qw(:libxml);
@@ -665,4 +665,36 @@ print "# 14. addChild reconciles namespaces across documents (GH #302)\n";
     # TEST
     is($x->getAttributeNS('urn:p', 'a'), '1',
        'addChild: namespaced attribute survives source doc destruction');
+}
+
+print "# 15. namespaced attribute moved across documents (GH #302)\n";
+{
+    my $doc = XML::LibXML->load_xml(string => '<r/>');
+    my $d2  = XML::LibXML->load_xml(string => '<q xmlns:p="urn:p" p:a="1"/>');
+    $doc->documentElement->addChild(
+        $d2->documentElement->getAttributeNodeNS('urn:p', 'a'));
+    undef $d2;
+
+    my $root = $doc->documentElement;
+    # TEST
+    is($root->getAttributeNS('urn:p', 'a'), '1',
+       'addChild attr: namespace survives source doc destruction');
+    # TEST
+    is($root->toString, '<r xmlns:p="urn:p" p:a="1"/>',
+       'addChild attr: namespace declared on target element');
+}
+{
+    my $doc = XML::LibXML->load_xml(string => '<r x="1"/>');
+    my $d2  = XML::LibXML->load_xml(string => '<q xmlns:p="urn:p" p:a="1"/>');
+    $doc->documentElement->getAttributeNode('x')->addSibling(
+        $d2->documentElement->getAttributeNodeNS('urn:p', 'a'));
+    undef $d2;
+
+    my $root = $doc->documentElement;
+    # TEST
+    is($root->getAttributeNS('urn:p', 'a'), '1',
+       'addSibling attr: namespace survives source doc destruction');
+    # TEST
+    is($root->toString, '<r xmlns:p="urn:p" x="1" p:a="1"/>',
+       'addSibling attr: namespace declared on target element');
 }

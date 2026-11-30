@@ -5227,7 +5227,6 @@ addChild( self, nNode )
     PREINIT:
         xmlNodePtr retval = NULL;
         ProxyNodePtr proxy;
-        int cross_doc = 0;
     CODE:
         switch ( nNode->type ) {
         case XML_DOCUMENT_FRAG_NODE:
@@ -5252,11 +5251,20 @@ addChild( self, nNode )
         }
 
         xmlUnlinkNode(nNode);
-        if (nNode->doc != self->doc) {
-            cross_doc = 1;
-            if (PmmIsPSVITainted(nNode->doc))
+        if ( nNode->doc != self->doc ) {
+            /* move the node into this document; libxml2 resolves its
+             * namespaces against the new parent */
+            if ( PmmIsPSVITainted(nNode->doc) ) {
                 PmmInvalidatePSVI(self->doc);
-            xmlSetTreeDoc(nNode, self->doc);
+            }
+#if LIBXML_VERSION >= 20620
+            if ( xmlDOMWrapAdoptNode( NULL, nNode->doc, nNode,
+                                      self->doc, self, 0 ) != 0 ) {
+                croak( "Error: addChild failed to adopt node!\n" );
+            }
+#else
+            domImportNode( self->doc, nNode, 1, 1 );
+#endif
         }
         proxy = PmmPROXYNODE(nNode);
         retval = xmlAddChild( self, nNode );
@@ -5275,10 +5283,6 @@ addChild( self, nNode )
         if ( retval != self ) {
             PmmFixOwner( SvPROXYNODE(RETVAL), PmmPROXYNODE(self) );
         }
-        if ( cross_doc && retval == nNode
-             && retval->type != XML_ENTITY_REF_NODE ) {
-            domReconcileNs(retval);
-        }
     OUTPUT:
         RETVAL
 
@@ -5294,7 +5298,7 @@ addSibling( self, nNode )
         xmlNodePtr parent = NULL;
         xmlAttrPtr replaced = NULL;
         ProxyNodePtr proxy = NULL;
-        int cross_doc = 0;
+        int adopt_failed = 0;
     CODE:
         if ( nNode->type == XML_DOCUMENT_FRAG_NODE ) {
             croak("Adding document fragments with addSibling not yet supported!");
@@ -5334,11 +5338,29 @@ addSibling( self, nNode )
         }
 
         if ( nNode->doc != self->doc ) {
-            cross_doc = 1;
-            if ( PmmIsPSVITainted(nNode->doc) )
+            /* move the node into this document; libxml2 resolves its
+             * namespaces against the new parent */
+            if ( PmmIsPSVITainted(nNode->doc) ) {
                 PmmInvalidatePSVI(self->doc);
-            xmlUnlinkNode(nNode);
-            xmlSetTreeDoc(nNode, self->doc);
+            }
+#if LIBXML_VERSION >= 20620
+            /* xmlDOMWrapAdoptNode doesn't take DTD nodes */
+            if ( nNode->type != XML_DTD_NODE ) {
+                adopt_failed = xmlDOMWrapAdoptNode( NULL, nNode->doc, nNode,
+                                                    self->doc, self->parent,
+                                                    0 ) != 0;
+            }
+            else
+#endif
+            {
+                adopt_failed = domImportNode( self->doc, nNode, 1, 1 ) == NULL;
+            }
+            if ( adopt_failed ) {
+                if ( replaced != NULL ) {
+                    xmlAddChild( parent, (xmlNodePtr)replaced );
+                }
+                XSRETURN_UNDEF;
+            }
         }
 
         proxy = PmmPROXYNODE(nNode);
@@ -5381,9 +5403,6 @@ addSibling( self, nNode )
                 LibXML_set_int_subset(self->doc, nNode);
             }
             PmmFixOwner(SvPROXYNODE(RETVAL), owner);
-            if ( cross_doc && ret->type != XML_ENTITY_REF_NODE ) {
-                domReconcileNs(ret);
-            }
         }
     OUTPUT:
         RETVAL
