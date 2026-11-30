@@ -56,12 +56,8 @@ Schema. The argument of this function should be a L<<<<<< XML::LibXML::Document 
 and report the errors found. Because of this validate() should be always
 evaluated.
 
-An L<<<<<< XML::LibXML::Element >>>>>> or an L<<<<<< XML::LibXML::DocumentFragment >>>>>> (e.g. as returned by parse_balanced_chunk()) may be passed instead. For a
-fragment, every top-level element is validated as if it were the root of its
-own document; text, comments and processing instructions at the top level are
-ignored, and document-wide constraints such as ID uniqueness are not checked
-across sibling elements. A fragment without any element children fails
-validation. Passing any other kind of node is an error.
+An L<<<<<< XML::LibXML::Element >>>>>> may be passed instead, to validate just that element and its descendants. Any
+other kind of node, including a L<<<<<< XML::LibXML::DocumentFragment >>>>>>, is rejected with an error.
 
 
 

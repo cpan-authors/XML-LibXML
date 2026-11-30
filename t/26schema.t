@@ -15,7 +15,7 @@ use Test::More;
 use XML::LibXML;
 
 if ( XML::LibXML::LIBXML_VERSION >= 20510 ) {
-    plan tests => 22;
+    plan tests => 15;
 }
 else {
     plan skip_all => 'No Schema Support compiled.';
@@ -134,53 +134,9 @@ EOF
     ok( !defined $schema, 'Schema from buffer with external import and no_network => 1 is not loaded.' );
 }
 
-# 6 validate a DocumentFragment (GH #242 / RT #122293)
-{
-    my $schema = XML::LibXML::Schema->new(string => <<'EOF');
-<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
-  <xs:element name="a" type="xs:string"/>
-</xs:schema>
-EOF
-
-    my $frag = XML::LibXML::DocumentFragment->new;
-    my $el = XML::LibXML::Element->new("a");
-    $el->appendText("hi");
-    $frag->appendChild($el);
-
-    my $result = 1;
-    eval { $result = $schema->validate($frag); };
-    # TEST
-    is( $@, '', 'validate() with DocumentFragment doesn\'t throw' );
-    # TEST
-    is( $result, 0, 'validate() with DocumentFragment returns 0' );
-
-    my $bad_frag = XML::LibXML::DocumentFragment->new;
-    my $bad_el = XML::LibXML::Element->new("a");
-    $bad_el->setAttribute("bogus", "attr");
-    $bad_el->appendText("hi");
-    $bad_frag->appendChild($bad_el);
-
-    eval { $schema->validate($bad_frag); };
-    # TEST
-    ok( $@, 'validate() with invalid DocumentFragment throws' );
-}
-
-# 7 validate rejects unsupported node types with clear message
-{
-    my $schema = XML::LibXML::Schema->new(string => <<'EOF');
-<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
-  <xs:element name="a" type="xs:string"/>
-</xs:schema>
-EOF
-
-    my $text = XML::LibXML::Text->new("hello");
-    eval { $schema->validate($text); };
-    # TEST
-    like( $@, qr{validate expects a Document, DocumentFragment, or Element node},
-          'validate() with text node gives descriptive error' );
-}
-
-# 8 every top-level element of a DocumentFragment is validated
+# 6 validate() accepts only what libxml2 validates: a Document or an Element.
+# Anything else, including a DocumentFragment, is rejected with a clear
+# message instead of "API Error" (GH #242 / RT #122293).
 {
     my $schema = XML::LibXML::Schema->new(string => <<'EOF');
 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
@@ -189,53 +145,18 @@ EOF
 EOF
     my $parser = XML::LibXML->new;
 
-    my $frag = $parser->parse_balanced_chunk('<a>one</a> <!-- c --> <a>two</a>');
-    my $result = eval { $schema->validate($frag) };
+    my $frag = $parser->parse_balanced_chunk('<a>hi</a>');
+    eval { $schema->validate($frag); };
     # TEST
-    is( $result, 0, 'fragment with several valid elements validates' );
-    # TEST
-    is( scalar( () = $frag->childNodes ), 5, 'validate() leaves the fragment untouched' );
+    like( $@, qr{validate\(\) expects a Document or Element node},
+          'validate() rejects a DocumentFragment' );
 
-    $frag = $parser->parse_balanced_chunk('<a>ok</a><zzz bogus="1"/>');
-    eval { $schema->validate($frag) };
+    eval { $schema->validate( XML::LibXML::Text->new('hello') ); };
     # TEST
-    like( $@, qr{zzz}, 'invalid element after a valid one is reported' );
+    like( $@, qr{validate\(\) expects a Document or Element node},
+          'validate() rejects a text node' );
 
-    eval { $schema->validate( XML::LibXML::DocumentFragment->new ) };
+    my $result = eval { $schema->validate( $parser->parse_string('<a>hi</a>')->documentElement ) };
     # TEST
-    like( $@, qr{no document element}, 'fragment without elements fails' );
-}
-
-# 9 identity-constraint errors on a fragment (crashed when the fragment was
-# cast to xmlDoc, because libxml2 reads doc->URL when reporting them)
-{
-    my $schema = XML::LibXML::Schema->new(string => <<'EOF');
-<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
-  <xs:element name="r">
-    <xs:complexType>
-      <xs:sequence>
-        <xs:element name="k" maxOccurs="unbounded">
-          <xs:complexType><xs:attribute name="id"/></xs:complexType>
-        </xs:element>
-        <xs:element name="ref" maxOccurs="unbounded">
-          <xs:complexType><xs:attribute name="to"/></xs:complexType>
-        </xs:element>
-      </xs:sequence>
-    </xs:complexType>
-    <xs:key name="K"><xs:selector xpath="k"/><xs:field xpath="@id"/></xs:key>
-    <xs:keyref name="R" refer="K"><xs:selector xpath="ref"/><xs:field xpath="@to"/></xs:keyref>
-  </xs:element>
-</xs:schema>
-EOF
-    my $parser = XML::LibXML->new;
-
-    my $frag = $parser->parse_balanced_chunk(qq{<r>\n<k id="a"/>\n<ref to="nope"/>\n</r>});
-    eval { $schema->validate($frag) };
-    # TEST
-    like( $@, qr{No match found for key-sequence}, 'keyref error in fragment is reported' );
-
-    $frag = $parser->parse_balanced_chunk(qq{<r><k id="a"/><ref to="a"/></r>});
-    my $result = eval { $schema->validate($frag) };
-    # TEST
-    is( $result, 0, 'fragment satisfying keyref validates' );
+    is( $result, 0, 'validate() still accepts an Element' );
 }
