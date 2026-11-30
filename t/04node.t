@@ -10,7 +10,7 @@
 
 # since all tests are run on a preparsed
 
-use Test::More tests => 228;
+use Test::More tests => 242;
 
 use XML::LibXML;
 use XML::LibXML::Common qw(:libxml);
@@ -924,4 +924,105 @@ EOF
     my $ret  = $elem->addSibling($elem);
     # TEST
     ok( !defined $ret, 'addSibling with itself returns undef' );
+}
+
+{
+    # Namespace declaration functions must not touch nsDef on non-element
+    # nodes.  nsDef only exists in the xmlNode struct layout; on an entity
+    # declaration (xmlEntity) the same offset holds unrelated data.
+    my $doc = XML::LibXML->new->parse_string(
+        '<?xml version="1.0"?><!DOCTYPE doc [ <!ENTITY nbsp "&#xa0;"> ]>'
+        . '<doc xmlns:foo="http://example.com"/>');
+    my $dtd = ($doc->childNodes())[0];
+    my ($entity) = $dtd->childNodes();
+
+    # Call Element XS methods on a non-element node via direct package
+    # dispatch to exercise the type guards.
+    # TEST
+    is(XML::LibXML::Element::setNamespaceDeclURI($entity, undef, 'http://new'), 0,
+       'setNamespaceDeclURI returns 0 on entity decl node');
+    # TEST
+    is(XML::LibXML::Element::setNamespaceDeclPrefix($entity, undef, 'bar'), 0,
+       'setNamespaceDeclPrefix returns 0 on entity decl node');
+    # TEST
+    ok(!defined XML::LibXML::Element::_getNamespaceDeclURI($entity, 'foo'),
+       '_getNamespaceDeclURI returns undef on entity decl node');
+}
+
+{
+    # _domReconcileNs is reached with attribute nodes when an attribute is
+    # imported from another document.  xmlAttr has no nsDef field (that
+    # offset holds attr->id), so calling domRemoveNsDef/domAddNsDef on it
+    # corrupted memory: adopting a namespaced attribute segfaulted or hung.
+    my $src = XML::LibXML->load_xml(
+        string => '<r xmlns:p="urn:p" p:a="1"/>');
+    my $dst = XML::LibXML->load_xml(string => '<x/>');
+    my $attr = $src->documentElement->getAttributeNodeNS('urn:p', 'a');
+    my $adopted = $dst->adoptNode($attr);
+
+    # TEST
+    is($adopted->namespaceURI, 'urn:p',
+       'adoptNode of namespaced attribute keeps its namespace URI');
+    # TEST
+    is($adopted->nodeName, 'p:a',
+       'adoptNode of namespaced attribute keeps its prefixed name');
+
+    my $id_src = XML::LibXML->load_xml(string => '<r xml:id="i1"/>');
+    my $id = $dst->adoptNode($id_src->documentElement->getAttributeNodeNS(
+        'http://www.w3.org/XML/1998/namespace', 'id'));
+    # TEST
+    is($id->namespaceURI, 'http://www.w3.org/XML/1998/namespace',
+       'adoptNode of xml:id attribute keeps the XML namespace');
+}
+
+{
+    # Moving an attribute to another document left it in its old element's
+    # attribute list, so freeing the source document freed it too, and the
+    # next attribute on that element was lost.
+    my $src = XML::LibXML->load_xml(string => '<r a="1" b="2"/>');
+    my $dst = XML::LibXML->load_xml(string => '<x/>');
+    my $r = $src->documentElement;
+
+    my $a = $dst->adoptNode($r->getAttributeNode('a'));
+    # TEST
+    ok(!$r->hasAttribute('a'), 'adopted attribute is removed from source');
+    # TEST
+    is($r->getAttribute('b'), '2', 'sibling attribute stays on source');
+
+    $dst->documentElement->setAttributeNode($a);
+    undef $r;
+    undef $src;
+    # TEST
+    is($dst->documentElement->toString, '<x a="1"/>',
+       'adopted attribute survives freeing the source document');
+
+    my $ns_src = XML::LibXML->load_xml(string => '<r xmlns:p="urn:p" p:c="3"/>');
+    my $c = $dst->adoptNode($ns_src->documentElement->getAttributeNodeNS('urn:p', 'c'));
+    undef $ns_src;
+    # TEST
+    is($c->namespaceURI, 'urn:p',
+       'adopted namespaced attribute keeps its namespace after source is freed');
+    $dst->documentElement->setAttributeNodeNS($c);
+    # TEST
+    is($dst->documentElement->toString, '<x xmlns:p="urn:p" a="1" p:c="3"/>',
+       'adopted namespaced attribute serializes with its declaration');
+}
+
+{
+    # Adopting an attribute within its own document goes through
+    # domUnlinkNode and _domReconcileNs.  domUnlinkNode only unhooked nodes
+    # from parent->children, but attributes live on parent->properties, so
+    # the attribute stayed on its element and the ones after it were lost.
+    # _domReconcileNs used nsDef, which xmlAttr does not have.
+    my $doc = XML::LibXML->load_xml(
+        string => '<r xmlns:p="urn:p" p:a="1" b="2"/>');
+    my $r = $doc->documentElement;
+    my $a = $doc->adoptNode($r->getAttributeNodeNS('urn:p', 'a'));
+    # TEST
+    is($a->namespaceURI, 'urn:p',
+       'same-document adoptNode keeps the attribute namespace');
+    # TEST
+    ok(!$r->hasAttributeNS('urn:p', 'a'), 'same-document adoptNode removes the attribute');
+    # TEST
+    is($r->getAttribute('b'), '2', 'same-document adoptNode keeps the sibling attribute');
 }

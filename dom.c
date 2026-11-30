@@ -179,15 +179,15 @@ _domReconcileNs(xmlNodePtr tree, xmlNsPtr * unused)
                 if( ns != NULL && ns->href != NULL && tree->ns->href != NULL &&
                     xmlStrcmp(ns->href,tree->ns->href) == 0 )
                 {
-                        /* Remove the declaration (if present) */
-                        if( domRemoveNsDef(tree, tree->ns) )
-                                /* Queue the namespace for freeing */
+                        /* nsDef only exists on element nodes */
+                        if( tree->type == XML_ELEMENT_NODE
+                            && domRemoveNsDef(tree, tree->ns) )
                                 *unused = _domAddNsChain(*unused, tree->ns);
 
                         /* Replace the namespace with the one found */
                         tree->ns = ns;
                 }
-                else
+                else if( tree->type == XML_ELEMENT_NODE )
                 {
                         /* If the declaration is here, we don't need to do anything */
                         if( domRemoveNsDef(tree, tree->ns) ) {
@@ -463,6 +463,13 @@ domUnlinkNode( xmlNodePtr node ) {
         return;
     }
 
+    if (node->type == XML_ATTRIBUTE_NODE) {
+        /* Attributes hang off parent->properties, not parent->children;
+         * let libxml2 unhook them from the right list. */
+        xmlUnlinkNode(node);
+        return;
+    }
+
     if ( node->prev != NULL ) {
         node->prev->next = node->next;
     }
@@ -489,6 +496,23 @@ domUnlinkNode( xmlNodePtr node ) {
 xmlNodePtr
 domImportNode( xmlDocPtr doc, xmlNodePtr node, int move, int reconcileNS ) {
     xmlNodePtr return_node = node;
+
+#if LIBXML_VERSION >= 20620
+    if ( move && node->type == XML_ATTRIBUTE_NODE && node->doc != doc ) {
+        /* Let libxml2 move the attribute between documents: it unlinks
+         * it and transfers its strings and namespace to the new document
+         * (with no parent element, the namespace goes on doc->oldNs). */
+        if ( node->doc != NULL && PmmIsPSVITainted(node->doc) )
+        {
+            PmmInvalidatePSVI(doc);
+        }
+        if ( xmlDOMWrapAdoptNode( NULL, node->doc, node, doc, NULL, 0 ) != 0 )
+        {
+            return NULL;
+        }
+        return node;
+    }
+#endif
 
     if ( move ) {
         return_node = node;
