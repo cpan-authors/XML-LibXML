@@ -5377,6 +5377,19 @@ addSibling( self, nNode )
         proxy = PmmPROXYNODE(nNode);
 
         if ( anchor != NULL ) {
+#if LIBXML_VERSION < 21300
+            /*
+             * Before 2.13, xmlAddSibling only compares cur with elem
+             * before it moves cur to the last sibling, and unlinks elem
+             * after that move. If nNode is already the last sibling it
+             * gets linked after itself (GH #301). 2.13 fixed this. Unlink
+             * nNode ourselves first, which is what xmlAddSibling does
+             * anyway, so the move can't land on it.
+             */
+            if ( anchor != nNode ) {
+                xmlUnlinkNode( nNode );
+            }
+#endif
             ret = xmlAddSibling( anchor, nNode );
         }
         else {
