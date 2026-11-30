@@ -5175,12 +5175,46 @@ addSibling( self, nNode )
     PREINIT:
         xmlNodePtr ret = NULL;
         ProxyNodePtr owner = NULL;
+        xmlNodePtr anchor = NULL;
+        xmlNodePtr parent = NULL;
+        xmlAttrPtr replaced = NULL;
     CODE:
         if ( nNode->type == XML_DOCUMENT_FRAG_NODE ) {
             croak("Adding document fragments with addSibling not yet supported!");
             XSRETURN_UNDEF;
         }
         owner = PmmOWNERPO(PmmPROXYNODE(self));
+        anchor = self;
+
+        /*
+         * When an attribute is added next to another attribute, libxml2
+         * frees any existing attribute of the same name on the parent
+         * element. If Perl holds a reference to that attribute, unlink
+         * it ourselves first so libxml2 has nothing to free. Its proxy
+         * keeps its document owner, so the document (and the dict its
+         * name lives in) stays alive until the detached attribute is
+         * freed. The lookup mirrors xmlAddPropSibling / xmlInsertProp.
+         */
+        if ( nNode->type == XML_ATTRIBUTE_NODE
+             && self->type == XML_ATTRIBUTE_NODE
+             && self->parent != NULL ) {
+            parent = self->parent;
+            replaced = xmlHasNsProp( parent, nNode->name,
+                                     nNode->ns ? nNode->ns->href : NULL );
+            if ( replaced != NULL
+                 && ( replaced->type != XML_ATTRIBUTE_NODE
+                      || (xmlNodePtr)replaced == nNode
+                      || replaced->_private == NULL ) ) {
+                replaced = NULL;
+            }
+            if ( replaced != NULL ) {
+                if ( (xmlNodePtr)replaced == self ) {
+                    /* self is the one being replaced: anchor elsewhere */
+                    anchor = self->prev != NULL ? self->prev : self->next;
+                }
+                xmlUnlinkNode( (xmlNodePtr)replaced );
+            }
+        }
 
         if (self->type == XML_TEXT_NODE && nNode->type == XML_TEXT_NODE
             && self->name == nNode->name) {
@@ -5200,7 +5234,18 @@ addSibling( self, nNode )
             }
         }
         else {
-            ret = xmlAddSibling( self, nNode );
+            if ( anchor != NULL ) {
+                ret = xmlAddSibling( anchor, nNode );
+            }
+            else {
+                /* self was the element's only attribute */
+                ret = xmlAddChild( parent, nNode );
+            }
+
+            if ( ret == NULL && replaced != NULL ) {
+                /* put the attribute back where libxml2 would have left it */
+                xmlAddChild( parent, (xmlNodePtr)replaced );
+            }
 
             if ( ret ) {
                 RETVAL = PmmNodeToSv(ret, owner);
