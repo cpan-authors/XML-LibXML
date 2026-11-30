@@ -5227,6 +5227,7 @@ addChild( self, nNode )
     PREINIT:
         xmlNodePtr retval = NULL;
         ProxyNodePtr proxy;
+        int cross_doc = 0;
     CODE:
         switch ( nNode->type ) {
         case XML_DOCUMENT_FRAG_NODE:
@@ -5251,6 +5252,12 @@ addChild( self, nNode )
         }
 
         xmlUnlinkNode(nNode);
+        if (nNode->doc != self->doc) {
+            cross_doc = 1;
+            if (PmmIsPSVITainted(nNode->doc))
+                PmmInvalidatePSVI(self->doc);
+            xmlSetTreeDoc(nNode, self->doc);
+        }
         proxy = PmmPROXYNODE(nNode);
         retval = xmlAddChild( self, nNode );
 
@@ -5268,6 +5275,10 @@ addChild( self, nNode )
         if ( retval != self ) {
             PmmFixOwner( SvPROXYNODE(RETVAL), PmmPROXYNODE(self) );
         }
+        if ( cross_doc && retval == nNode
+             && retval->type != XML_ENTITY_REF_NODE ) {
+            domReconcileNs(retval);
+        }
     OUTPUT:
         RETVAL
 
@@ -5283,6 +5294,7 @@ addSibling( self, nNode )
         xmlNodePtr parent = NULL;
         xmlAttrPtr replaced = NULL;
         ProxyNodePtr proxy = NULL;
+        int cross_doc = 0;
     CODE:
         if ( nNode->type == XML_DOCUMENT_FRAG_NODE ) {
             croak("Adding document fragments with addSibling not yet supported!");
@@ -5319,6 +5331,14 @@ addSibling( self, nNode )
                 }
                 xmlUnlinkNode( (xmlNodePtr)replaced );
             }
+        }
+
+        if ( nNode->doc != self->doc ) {
+            cross_doc = 1;
+            if ( PmmIsPSVITainted(nNode->doc) )
+                PmmInvalidatePSVI(self->doc);
+            xmlUnlinkNode(nNode);
+            xmlSetTreeDoc(nNode, self->doc);
         }
 
         proxy = PmmPROXYNODE(nNode);
@@ -5361,6 +5381,9 @@ addSibling( self, nNode )
                 LibXML_set_int_subset(self->doc, nNode);
             }
             PmmFixOwner(SvPROXYNODE(RETVAL), owner);
+            if ( cross_doc && ret->type != XML_ENTITY_REF_NODE ) {
+                domReconcileNs(ret);
+            }
         }
     OUTPUT:
         RETVAL
