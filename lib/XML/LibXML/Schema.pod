@@ -56,6 +56,9 @@ Schema. The argument of this function should be a L<<<<<< XML::LibXML::Document 
 and report the errors found. Because of this validate() should be always
 evaluated.
 
+An L<<<<<< XML::LibXML::Element >>>>>> may be passed instead, to validate just that element and its descendants. Any
+other kind of node, including a L<<<<<< XML::LibXML::DocumentFragment >>>>>>, is rejected with an error.
+
 
 
 =back

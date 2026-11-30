@@ -15,7 +15,7 @@ use Test::More;
 use XML::LibXML;
 
 if ( XML::LibXML::LIBXML_VERSION >= 20510 ) {
-    plan tests => 12;
+    plan tests => 15;
 }
 else {
     plan skip_all => 'No Schema Support compiled.';
@@ -132,4 +132,31 @@ EOF
     like( $@, qr{Attempt to load network entity}, 'Schema from buffer with external import and no_network => 1 throws an exception.' );
     # TEST
     ok( !defined $schema, 'Schema from buffer with external import and no_network => 1 is not loaded.' );
+}
+
+# 6 validate() accepts only what libxml2 validates: a Document or an Element.
+# Anything else, including a DocumentFragment, is rejected with a clear
+# message instead of "API Error" (GH #242 / RT #122293).
+{
+    my $schema = XML::LibXML::Schema->new(string => <<'EOF');
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:element name="a" type="xs:string"/>
+</xs:schema>
+EOF
+    my $parser = XML::LibXML->new;
+
+    my $frag = $parser->parse_balanced_chunk('<a>hi</a>');
+    eval { $schema->validate($frag); };
+    # TEST
+    like( $@, qr{validate\(\) expects a Document or Element node},
+          'validate() rejects a DocumentFragment' );
+
+    eval { $schema->validate( XML::LibXML::Text->new('hello') ); };
+    # TEST
+    like( $@, qr{validate\(\) expects a Document or Element node},
+          'validate() rejects a text node' );
+
+    my $result = eval { $schema->validate( $parser->parse_string('<a>hi</a>')->documentElement ) };
+    # TEST
+    is( $result, 0, 'validate() still accepts an Element' );
 }

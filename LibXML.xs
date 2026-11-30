@@ -7743,6 +7743,12 @@ validate( self, node )
         xmlSchemaValidCtxtPtr vctxt = NULL;
         PREINIT_SAVED_ERROR
     CODE:
+        /* libxml2 validates a document (xmlSchemaValidateDoc) or an
+         * element subtree (xmlSchemaValidateOneElement); nothing else. */
+        if (node->type != XML_DOCUMENT_NODE && node->type != XML_ELEMENT_NODE) {
+            croak( "validate() expects a Document or Element node" );
+        }
+
         INIT_ERROR_HANDLER;
 
         if (node->type == XML_DOCUMENT_NODE) {

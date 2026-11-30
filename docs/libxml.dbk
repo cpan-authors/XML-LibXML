@@ -5940,6 +5940,12 @@ $xmlschema = XML::LibXML::Schema-&gt;new( string =&gt; $xmlschemastring, no_netw
                         die() and report the errors found. Because of this
                         validate() should be always evaluated.</para>
 
+                    <para>An <xref linkend="XML-LibXML-Element"/> may be
+                        passed instead, to validate just that element and its
+                        descendants. Any other kind of node, including a
+                        <xref linkend="XML-LibXML-DocumentFragment"/>, is
+                        rejected with an error.</para>
+
                 </listitem>
             </varlistentry>
         </variablelist>
