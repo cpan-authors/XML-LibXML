@@ -994,6 +994,63 @@ LibXML_test_node_name( xmlChar * name )
     return xmlValidateName( name, 0 ) == 0;
 }
 
+#if LIBXML_VERSION < 21300
+/* Returns 1 if an element or attribute in @list, or below it, uses a
+ * namespace stored in @doc->oldNs (in practice the built-in "xml"
+ * namespace). @list must be a parentless node list, as returned by
+ * xmlParseBalancedChunkMemory. Used by _parse_xml_chunk (GH #254).
+ */
+static int
+LibXML_list_uses_doc_ns(xmlNodePtr list, xmlDocPtr doc)
+{
+    xmlNodePtr cur = list;
+    xmlAttrPtr attr;
+    xmlNsPtr ns;
+
+    if (doc == NULL || doc->oldNs == NULL)
+    {
+        return 0;
+    }
+
+    while (cur != NULL)
+    {
+        if (cur->type == XML_ELEMENT_NODE)
+        {
+            for (ns = doc->oldNs; ns != NULL; ns = ns->next)
+            {
+                if (cur->ns == ns)
+                {
+                    return 1;
+                }
+                for (attr = cur->properties; attr != NULL; attr = attr->next)
+                {
+                    if (attr->ns == ns)
+                    {
+                        return 1;
+                    }
+                }
+            }
+            /* only descend into elements: the children of an entity
+               reference belong to the entity declaration */
+            if (cur->children != NULL)
+            {
+                cur = cur->children;
+                continue;
+            }
+        }
+        while (cur != NULL && cur->next == NULL)
+        {
+            cur = cur->parent;
+        }
+        if (cur != NULL)
+        {
+            cur = cur->next;
+        }
+    }
+    return 0;
+}
+#endif
+
 /* Assumes that the node has a proxy. */
 static void
 LibXML_reparent_removed_node(xmlNodePtr node) {
@@ -2348,6 +2405,7 @@ _parse_xml_chunk(self, svchunk, enc = &PL_sv_undef)
         SV** item;
         int parserOptions = 0;
         int oldKeepBlanks;
+        xmlDocPtr doc = NULL;
         PREINIT_SAVED_ERROR
     INIT:
         if (SvPOK(enc)) {
@@ -2365,6 +2423,24 @@ _parse_xml_chunk(self, svchunk, enc = &PL_sv_undef)
 
         if ( chunk != NULL ) {
             recover = LibXML_get_recover(real_obj);
+#if LIBXML_VERSION < 21300
+
+            /* GH #254: before 2.13, xmlParseBalancedChunkMemory with a
+               NULL doc parses into a temporary document of its own and
+               leaks the xmlNs it creates there for the built-in "xml"
+               prefix (xml:lang, xml:space, ...). Parse into a private
+               document instead. 2.13 reworked this function and no
+               longer leaks, so newer versions keep passing NULL.
+               Created before the keepBlanks hack so this error path
+               leaves the global untouched. */
+            doc = xmlNewDoc(BAD_CAST "1.0");
+            if (doc == NULL) {
+                xmlFree(chunk);
+                LibXML_cleanup_parser();
+                CLEANUP_ERROR_HANDLER;
+                croak("_parse_xml_chunk: failed to create document\n");
+            }
+#endif
 
             item = hv_fetch( real_obj, "XML_LIBXML_PARSER_OPTIONS", 25, 0 );
             if (item != NULL && SvOK(*item)) parserOptions = sv_2iv(*item);
@@ -2386,9 +2462,37 @@ _parse_xml_chunk(self, svchunk, enc = &PL_sv_undef)
                 oldKeepBlanks = xmlKeepBlanksDefault(1);
             }
 
-            rv = domReadWellBalancedString( NULL, chunk, recover );
+            rv = domReadWellBalancedString( doc, chunk, recover );
 
             xmlKeepBlanksDefault(oldKeepBlanks);
+#if LIBXML_VERSION < 21300
+
+            /* Hand back nodes that do not belong to any document, as
+               before, so the fragment below stays the owner of its own
+               subtree. (A fragment tied to a document would let child
+               proxies be owned by that document, and freeing the
+               fragment would free children Perl still holds.)
+
+               The private document has no dictionary (libxml2 falls back
+               to XML_PARSE_NODICT) and no DTD, so the only thing the
+               nodes can reference in it is the "xml" namespace, which
+               libxml2 always puts in doc->oldNs. If a node uses it, copy
+               the list without a document: libxml2 then gives each
+               element that needs it its own declaration of the xml
+               namespace, freed with the element. Otherwise just detach
+               the nodes, which costs next to nothing. */
+            if ( rv != NULL ) {
+                if ( LibXML_list_uses_doc_ns( rv, doc ) ) {
+                    xmlNodePtr copy = xmlDocCopyNodeList( NULL, rv );
+                    xmlFreeNodeList( rv );
+                    rv = copy;
+                }
+                else {
+                    xmlSetListDoc( rv, NULL );
+                }
+            }
+            xmlFreeDoc( doc );
+#endif
 
             if ( rv != NULL ) {
                 xmlNodePtr fragment= NULL;
