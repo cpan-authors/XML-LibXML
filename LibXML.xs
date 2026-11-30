@@ -5282,6 +5282,7 @@ addSibling( self, nNode )
         xmlNodePtr anchor = NULL;
         xmlNodePtr parent = NULL;
         xmlAttrPtr replaced = NULL;
+        ProxyNodePtr proxy = NULL;
     CODE:
         if ( nNode->type == XML_DOCUMENT_FRAG_NODE ) {
             croak("Adding document fragments with addSibling not yet supported!");
@@ -5320,52 +5321,46 @@ addSibling( self, nNode )
             }
         }
 
-        if (self->type == XML_TEXT_NODE && nNode->type == XML_TEXT_NODE
-            && self->name == nNode->name) {
-            /* As a result of text merging, the added node may be freed. */
-            xmlNodePtr copy = xmlCopyNode(nNode, 0);
-            ret = xmlAddSibling(self, copy);
+        proxy = PmmPROXYNODE(nNode);
 
-            if (ret) {
-                RETVAL = PmmNodeToSv(ret, owner);
-                /* Unlink original node. */
-                xmlUnlinkNode(nNode);
-                LibXML_reparent_removed_node(nNode);
-            }
-            else {
-                xmlFreeNode(copy);
-                XSRETURN_UNDEF;
-            }
+        if ( anchor != NULL ) {
+            ret = xmlAddSibling( anchor, nNode );
         }
         else {
-            if ( anchor != NULL ) {
-                ret = xmlAddSibling( anchor, nNode );
-            }
-            else {
-                /*
-                 * self was the element's only attribute. Before 2.13,
-                 * xmlAddChild doesn't unlink cur itself (xmlAddSibling
-                 * does), so detach nNode from any element it's still on.
-                 */
-                xmlUnlinkNode( nNode );
-                ret = xmlAddChild( parent, nNode );
-            }
+            /*
+             * self was the element's only attribute. Before 2.13,
+             * xmlAddChild doesn't unlink cur itself (xmlAddSibling
+             * does), so detach nNode from any element it's still on.
+             */
+            xmlUnlinkNode( nNode );
+            ret = xmlAddChild( parent, nNode );
+        }
 
-            if ( ret == NULL && replaced != NULL ) {
-                /* put the attribute back where libxml2 would have left it */
-                xmlAddChild( parent, (xmlNodePtr)replaced );
-            }
+        if ( ret == NULL && replaced != NULL ) {
+            /* put the attribute back where libxml2 would have left it */
+            xmlAddChild( parent, (xmlNodePtr)replaced );
+        }
 
-            if ( ret ) {
-                RETVAL = PmmNodeToSv(ret, owner);
-                if (nNode->type == XML_DTD_NODE) {
-                    LibXML_set_int_subset(self->doc, nNode);
-                }
-                PmmFixOwner(SvPROXYNODE(RETVAL), owner);
+        if ( ret == NULL ) {
+            XSRETURN_UNDEF;
+        }
+
+        /*
+         * Text merging (with self or with the parent's last child) makes
+         * libxml2 free nNode and return the node it was merged into.
+         */
+        if ( ret != nNode ) {
+            xs_warn( "node was lost during operation\n" );
+            PmmNODE(proxy) = NULL;
+        }
+
+        RETVAL = PmmNodeToSv(ret, owner);
+
+        if ( ret == nNode ) {
+            if (nNode->type == XML_DTD_NODE) {
+                LibXML_set_int_subset(self->doc, nNode);
             }
-            else {
-                XSRETURN_UNDEF;
-            }
+            PmmFixOwner(SvPROXYNODE(RETVAL), owner);
         }
     OUTPUT:
         RETVAL
