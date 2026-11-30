@@ -13,7 +13,7 @@ BEGIN{
      plan skip_all => "Reader not supported in this libxml2 build";
      exit;
   } else {
-     plan tests => 100;
+     plan tests => 102;
   }
 
   use_ok('XML::LibXML::Reader');
@@ -127,6 +127,39 @@ for my $how (qw(FD IO)) {
   is($reader->name, "countries","name in string");
   ok($reader->document,"document");
   ok($reader->document->isSameNode($DOM),"document is DOM");
+}
+
+# DOM reader must not leak the document proxy refcount
+{
+  require XML::LibXML::Devel;
+  my $DOM = XML::LibXML->new->parse_file($file);
+  my $raw = XML::LibXML::Devel::node_from_perl($DOM);
+  my $rc_before = XML::LibXML::Devel::refcnt($raw);
+  {
+    my $reader = XML::LibXML::Reader->new(DOM => $DOM);
+    $reader->read;
+  }
+  my $rc_after = XML::LibXML::Devel::refcnt($raw);
+  is($rc_after, $rc_before,
+     "DOM reader destroy restores document proxy refcount");
+}
+
+# DOM reader that outlives its document must release the document only
+# after the libxml2 reader is freed (use-after-free under ASAN otherwise)
+{
+  my $reader;
+  {
+    my $DOM = XML::LibXML->load_xml(
+      string => q{<r xmlns:a="urn:a" a:x="1"><c>t</c></r>});
+    $reader = XML::LibXML::Reader->new(DOM => $DOM);
+  }
+  $reader->read;
+  $reader->moveToFirstAttribute;   # xmlns:a declaration
+  $reader->readAttributeValue;     # libxml2 allocates a text node tied to the doc
+  my $value = $reader->value;
+  undef $reader;
+  is($value, "urn:a",
+     "DOM reader outliving its document reads and frees cleanly");
 }
 
 # Expand

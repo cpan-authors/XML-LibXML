@@ -8481,8 +8481,14 @@ _newForDOM(CLASS, perl_doc)
 	const char* CLASS
 	SV * perl_doc
     CODE:
-        PmmREFCNT_inc(SvPROXYNODE(perl_doc)); /* _dec in DESTROY */
         RETVAL = xmlReaderWalker((xmlDocPtr) PmmSvNode(perl_doc));
+        if (RETVAL != NULL)
+        {
+            /* keep the document alive while the reader walks it;
+               the preserve flag makes _DESTROY drop this reference */
+            PmmREFCNT_inc(SvPROXYNODE(perl_doc));
+            LibXML_set_reader_preserve_flag(RETVAL);
+        }
     OUTPUT:
 	RETVAL
 
@@ -9320,6 +9326,7 @@ _DESTROY(reader)
            xmlTextReaderErrorFunc f = NULL; */
     CODE:
 
+    proxy = NULL;
     if ( LibXML_get_reader_preserve_flag(reader) ) {
         doc = xmlTextReaderCurrentDoc(reader);
         if (doc) {
@@ -9327,7 +9334,6 @@ _DESTROY(reader)
             if ( PmmREFCNT(proxy) == 0 ) {
                 PmmREFCNT_inc(proxy);
             }
-            PmmREFCNT_dec(proxy);
         }
     }
         if (xmlTextReaderReadState(reader) != XML_TEXTREADER_MODE_CLOSED) {
@@ -9338,6 +9344,9 @@ _DESTROY(reader)
            sv_2mortal(error_sv);
 	} */
 	xmlFreeTextReader(reader);
+        if (proxy) {
+            PmmREFCNT_dec(proxy);
+        }
 
 #endif /* HAVE_READER_SUPPORT */
 
