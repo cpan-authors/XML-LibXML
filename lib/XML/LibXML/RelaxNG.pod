@@ -39,6 +39,10 @@ source of schema. Optional parameter no_network set to 1 cause that parser
 would not access network and optional parameter recover set 1 cause that parser
 would not call die() on errors.
 
+The no_network parameter temporarily replaces libxml2's process-wide external
+entity loader while the schema is parsed and is therefore not thread-safe; see
+the section on thread support in L<<<<<< XML::LibXML >>>>>>.
+
 It is important, that each schema only have a single source.
 
 The location parameter allows one to parse a schema from the filesystem or a

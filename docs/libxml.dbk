@@ -742,6 +742,21 @@ these dictionaries are kept on a document node. Without mutex locks, it
 could happen in the previous example that the thread modifies the
 dictionary while other threads attempt to read from it, which could
 easily lead to a crash.</para>
+<para>The <literal>no_network</literal> option of the parser and of
+XML::LibXML::RelaxNG and XML::LibXML::Schema, as well as per-parser
+external entity handlers (<literal>ext_ent_handler</literal>), are
+implemented by temporarily replacing libxml2's external entity loader
+for the duration of the parse and restoring the previous loader
+afterwards. libxml2's external entity loader
+(<literal>xmlSetExternalEntityLoader</literal>) is a single,
+process-wide setting shared by all threads, so this swap is not
+thread-safe. If two threads parse concurrently and at least one of
+them uses one of these options, a thread may parse with the other
+thread's loader, and an interleaved restore may leave the wrong loader
+installed for the rest of the process (for example, silently dropping
+the <literal>no_network</literal> restriction). Applications that parse
+documents or schemas from several threads with these options should
+serialize all parsing with a shared mutex lock.</para>
 	</sect1>
         <sect1>
             <title>Version Information</title>
@@ -1844,6 +1859,10 @@ $parser->input_callbacks($c);
                 processing documents requiring such resources
                 while networking is off.
               </para>
+	      <para>This option temporarily replaces libxml2's
+                process-wide external entity loader and is therefore
+                not thread-safe; see the section on thread support in
+                <xref linkend="XML-LibXML"/>.</para>
             </listitem>
           </varlistentry>
           <varlistentry>
@@ -5922,6 +5941,12 @@ $rngschema = XML::LibXML::RelaxNG-&gt;new( doc =&gt; $doc, no_network =&gt; 1 );
                     specify source of schema. Optional parameter no_network set to 1 cause that parser would not access network and optional parameter recover
                     set 1 cause that parser would not call die() on errors.</para>
 
+                    <para>The no_network parameter temporarily replaces
+                    libxml2's process-wide external entity loader while
+                    the schema is parsed and is therefore not
+                    thread-safe; see the section on thread support in
+                    <xref linkend="XML-LibXML"/>.</para>
+
                     <para>It is important, that each schema only have a single source.</para>
 
                 <para>The location parameter allows one to parse a schema
@@ -5992,6 +6017,12 @@ $xmlschema = XML::LibXML::Schema-&gt;new( string =&gt; $xmlschemastring, no_netw
                     <para>The constructor of XML::LibXML::Schema needs to be called with list of parameters. At least location or string parameter is required to
                     specify source of schema. Optional parameter no_network set to 1 cause that parser would not access network and optional parameter recover
                     set 1 cause that parser would not call die() on errors.</para>
+
+                    <para>The no_network parameter temporarily replaces
+                    libxml2's process-wide external entity loader while
+                    the schema is parsed and is therefore not
+                    thread-safe; see the section on thread support in
+                    <xref linkend="XML-LibXML"/>.</para>
 
                     <para>It is important, that each schema only have a single source.</para>
 
