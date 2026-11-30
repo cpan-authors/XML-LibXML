@@ -5238,7 +5238,12 @@ addSibling( self, nNode )
                 ret = xmlAddSibling( anchor, nNode );
             }
             else {
-                /* self was the element's only attribute */
+                /*
+                 * self was the element's only attribute. Before 2.13,
+                 * xmlAddChild doesn't unlink cur itself (xmlAddSibling
+                 * does), so detach nNode from any element it's still on.
+                 */
+                xmlUnlinkNode( nNode );
                 ret = xmlAddChild( parent, nNode );
             }
 

@@ -11,7 +11,7 @@
 # since all tests are run on a preparsed
 
 # Should be 166.
-use Test::More tests => 211;
+use Test::More tests => 215;
 
 use XML::LibXML;
 use XML::LibXML::Common qw(:libxml);
@@ -830,4 +830,24 @@ EOF
     $elem->getAttributeNode('b')->addSibling($doc->createAttributeNS('urn:x', 'p:a', '2'));
     # TEST
     is( eval { $old->value }, '1', 'addSibling namespaced attr: replaced attribute handle still valid' );
+}
+
+{
+    # The new attribute may still be attached to another element. It must be
+    # moved, not linked into two attribute lists at once. This covers both
+    # the path where self is the only attribute (xmlAddChild, which doesn't
+    # unlink before libxml2 2.13) and the path via a neighbouring attribute.
+
+    for my $case ( [ 'only attribute', '<r a="1"/>' ], [ 'with neighbour', '<r a="1" z="2"/>' ] ) {
+        my ( $label, $r_xml ) = @$case;
+        my $doc = XML::LibXML->new->parse_string("<top>$r_xml<s b=\"0\" a=\"X\" c=\"Y\"/></top>");
+        my ( $r, $s ) = $doc->documentElement->childNodes;
+        my $old = $r->getAttributeNode('a');
+        $old->addSibling( $s->getAttributeNode('a') );
+        # TEST*2
+        is( $r->getAttribute('a'), 'X', "addSibling attached attr ($label): moved to target" );
+        # TEST*2
+        is( join( ',', map { $_->nodeName } $s->attributes ), 'b,c',
+            "addSibling attached attr ($label): removed from source element" );
+    }
 }
