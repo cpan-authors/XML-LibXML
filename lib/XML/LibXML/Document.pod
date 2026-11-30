@@ -720,7 +720,7 @@ XML::LibXML::Document objects can be serialized with the C<<<<<< Storable >>>>>>
   Storable::store($doc, '/tmp/doc.storable');
   my $retrieved = Storable::retrieve('/tmp/doc.storable');
 
-Under the hood, C<<<<<< STORABLE_freeze >>>>>> serializes the document to its XML string form via C<<<<<< toString() >>>>>>, and C<<<<<< STORABLE_thaw >>>>>> reconstructs it via C<<<<<< load_xml() >>>>>>. This means the thawed document is a fully independent copy — modifying the
+Under the hood, C<<<<<< STORABLE_freeze >>>>>> serializes the document to its XML string form via C<<<<<< toString() >>>>>>, and C<<<<<< STORABLE_thaw >>>>>> reconstructs it via C<<<<<< load_xml() >>>>>>. This means the thawed document is a fully independent copy; modifying the
 original does not affect the clone, and vice versa.
 
 I<<<<<< Limitations: >>>>>>

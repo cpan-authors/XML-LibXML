@@ -3127,7 +3127,7 @@ my $retrieved = Storable::retrieve('/tmp/doc.storable');</programlisting>
             the document to its XML string form via <function>toString()</function>,
             and <function>STORABLE_thaw</function> reconstructs it via
             <function>load_xml()</function>. This means the thawed document is a
-            fully independent copy — modifying the original does not affect the
+            fully independent copy; modifying the original does not affect the
             clone, and vice versa.</para>
 
             <para><emphasis>Limitations:</emphasis></para>
