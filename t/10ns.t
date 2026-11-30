@@ -4,7 +4,7 @@ use strict;
 use warnings;
 
 # Should be 137.
-use Test::More tests => 154;
+use Test::More tests => 166;
 
 use XML::LibXML;
 use XML::LibXML::Common qw(:libxml);
@@ -697,4 +697,101 @@ print "# 15. namespaced attribute moved across documents (GH #302)\n";
     # TEST
     is($root->toString, '<r xmlns:p="urn:p" x="1" p:a="1"/>',
        'addSibling attr: namespace declared on target element');
+}
+
+print "# 16. importNode preserves namespace on attributes (GH #308)\n";
+{
+    my $d1 = XML::LibXML->load_xml(string =>
+        '<r xmlns:p="urn:p" p:a="1"/>');
+    my $d2 = XML::LibXML->load_xml(string => '<x/>');
+
+    my $attr = $d1->documentElement->getAttributeNodeNS('urn:p', 'a');
+    my $imported = $d2->importNode($attr);
+
+    # TEST
+    is($imported->namespaceURI, 'urn:p',
+       'importNode preserves namespaceURI on attribute');
+    # TEST
+    is($imported->nodeName, 'p:a',
+       'importNode preserves qualified name on attribute');
+    # TEST
+    is($imported->value, '1',
+       'importNode preserves attribute value');
+}
+
+print "# 17. importNode preserves namespace when target doc has matching ns\n";
+{
+    my $d1 = XML::LibXML->load_xml(string =>
+        '<r xmlns:p="urn:p" p:a="1"/>');
+    my $d2 = XML::LibXML->load_xml(string => '<x xmlns:p="urn:p"/>');
+
+    my $attr = $d1->documentElement->getAttributeNodeNS('urn:p', 'a');
+    my $imported = $d2->importNode($attr);
+
+    # TEST
+    is($imported->namespaceURI, 'urn:p',
+       'importNode reuses existing namespace from target doc');
+    # TEST
+    is($imported->nodeName, 'p:a',
+       'importNode preserves prefix when namespace exists in target');
+}
+
+print "# 18. importNode preserves namespace on element with namespaced attrs\n";
+{
+    my $src = XML::LibXML->load_xml(string =>
+        '<root xmlns:ns="http://example.com/ns"><ns:child ns:val="42"/></root>');
+    my $dst = XML::LibXML->load_xml(string => '<target/>');
+
+    my $node = $src->documentElement->firstChild;
+    my $copy = $dst->importNode($node);
+
+    # TEST
+    is($copy->namespaceURI, 'http://example.com/ns',
+       'importNode preserves element namespace across documents');
+    # TEST
+    is($copy->getAttributeNS('http://example.com/ns', 'val'), '42',
+       'importNode preserves namespaced attribute on imported element');
+}
+
+print "# 19. importNode does not share ns struct with source document\n";
+{
+    my $d1 = XML::LibXML->load_xml(string =>
+        '<r xmlns:q="urn:q" q:x="v"/>');
+    my $d2 = XML::LibXML->load_xml(string => '<y/>');
+
+    my $imported = $d2->importNode(
+        $d1->documentElement->getAttributeNodeNS('urn:q', 'x'));
+
+    # TEST
+    is($imported->namespaceURI, 'urn:q',
+       'importNode preserves namespace on second import test');
+
+    undef $d1;
+
+    # TEST
+    is($imported->namespaceURI, 'urn:q',
+       'namespace survives after source document is freed');
+}
+
+print "# 20. repeated importNode of a namespaced attribute can be attached\n";
+{
+    my $d1 = XML::LibXML->load_xml(string => '<r xmlns:p="urn:p" p:a="1"/>');
+    my $d2 = XML::LibXML->load_xml(string => '<x><y/><z/></x>');
+    my $attr = $d1->documentElement->getAttributeNodeNS('urn:p', 'a');
+
+    my ($y, $z) = $d2->documentElement->childNodes;
+    $y->setAttributeNodeNS($d2->importNode($attr));
+    $z->setAttributeNodeNS($d2->importNode($attr));
+    undef $d1;
+
+    # TEST
+    is($y->getAttributeNS('urn:p', 'a'), '1',
+       'first imported copy attached with its namespace');
+    # TEST
+    is($z->getAttributeNS('urn:p', 'a'), '1',
+       'second imported copy attached with its namespace');
+    # TEST
+    is($d2->documentElement->toString,
+       '<x><y xmlns:p="urn:p" p:a="1"/><z xmlns:p="urn:p" p:a="1"/></x>',
+       'imported attributes serialize with namespace declarations');
 }

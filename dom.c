@@ -512,6 +512,31 @@ domImportNode( xmlDocPtr doc, xmlNodePtr node, int move, int reconcileNS ) {
         }
         return node;
     }
+
+    if ( !move && node->type == XML_ATTRIBUTE_NODE
+         && node->doc != NULL && node->doc != doc ) {
+        /* xmlCopyProp(NULL, attr) drops the namespace when there is no
+         * target element (GH #308).  Copy the attribute inside its
+         * source document, point it back at the source namespace, then
+         * let libxml2 adopt the copy into the new document exactly as
+         * the move branch above does. */
+        return_node = xmlDocCopyNode( node, node->doc, 1 );
+        if ( return_node == NULL )
+        {
+            return NULL;
+        }
+        return_node->ns = node->ns;
+        if ( PmmIsPSVITainted(node->doc) )
+        {
+            PmmInvalidatePSVI(doc);
+        }
+        if ( xmlDOMWrapAdoptNode( NULL, node->doc, return_node, doc, NULL, 0 ) != 0 )
+        {
+            xmlFreeProp( (xmlAttrPtr) return_node );
+            return NULL;
+        }
+        return return_node;
+    }
 #endif
 
     if ( move ) {
