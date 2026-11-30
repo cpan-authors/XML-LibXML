@@ -2099,8 +2099,8 @@ sub new {
     elsif ( defined $args{string} ) {
         $self = $class->parse_buffer( $args{string}, XML::LibXML->_parser_options(\%args), $args{recover} );
     }
-    elsif ( defined( $args{DOM} // $args{doc} ) ) {
-        my $doc = $args{DOM} // $args{doc};
+    elsif ( defined $args{DOM} or defined $args{doc} ) {
+        my $doc = defined $args{DOM} ? $args{DOM} : $args{doc};
         $self = $class->parse_document( $doc, XML::LibXML->_parser_options(\%args), $args{recover} );
     }
     else {
