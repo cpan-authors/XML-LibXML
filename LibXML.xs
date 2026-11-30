@@ -671,11 +671,13 @@ static int
 LibXML_input_read(void * context, char * buffer, int len)
 {
     STRLEN res_len;
+    int ret;
     const char * output;
     SV * ctxt;
     SV * output_sv;
 
     res_len = 0;
+    ret = 0;
     ctxt = (SV *)context;
 
     {
@@ -714,12 +716,21 @@ LibXML_input_read(void * context, char * buffer, int len)
          * */
 
         output_sv = POPs;
-        output = SvOK(output_sv) ? SvPV_nolen(output_sv) : NULL;
+        output = SvOK(output_sv) ? SvPV(output_sv, res_len) : NULL;
 
         if (output != NULL) {
-            res_len = strlen(output);
-            if (res_len) {
-                strncpy(buffer, output, res_len);
+            if (res_len > (STRLEN)len) {
+                /* The callback broke the xmlInputReadCallback contract
+                 * (at most len bytes).  Report an I/O error to libxml2
+                 * rather than overflowing or silently truncating. */
+                warn("XML::LibXML: read callback returned %lu bytes, "
+                     "more than the %d requested",
+                     (unsigned long)res_len, len);
+                ret = -1;
+            }
+            else if (res_len) {
+                memcpy(buffer, output, res_len);
+                ret = (int)res_len;
             }
             else {
                 buffer[0] = 0;
@@ -730,7 +741,7 @@ LibXML_input_read(void * context, char * buffer, int len)
         FREETMPS;
         LEAVE;
     }
-    return res_len;
+    return ret;
 }
 
 static int

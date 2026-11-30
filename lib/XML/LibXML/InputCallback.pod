@@ -64,8 +64,9 @@ While parsing the data stream, the libxml2 parser checks if a registered
 callback group will handle a URI - if they will not, the URI will be
 interpreted as I<<<<<< file://URI >>>>>>. To handle a URI, the I<<<<<< match >>>>>> callback will have to return '1'. If that happens, the handling of the URI will
 be passed to that callback group. Next, the URI will be passed to the I<<<<<< open >>>>>> callback, which should return a I<<<<<< reference >>>>>> to the data stream if it successfully opened the file, '0' otherwise. If
-opening the stream was successful, the I<<<<<< read >>>>>> callback will be called repeatedly until it returns an empty string. After the
-read callback, the I<<<<<< close >>>>>> callback will be called to close the stream.
+opening the stream was successful, the I<<<<<< read >>>>>> callback will be called repeatedly until it returns an empty string. The I<<<<<< read >>>>>> callback receives the data stream reference (as returned by I<<<<<< open >>>>>>) and a maximum byte count; it must return at most that many bytes. Returning
+more is treated as an I/O error: a warning is emitted and parsing fails. After
+the read callback, the I<<<<<< close >>>>>> callback will be called to close the stream.
 
 
 =head3 Organisation of callback groups in XML::LibXML::InputCallback

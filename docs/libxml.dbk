@@ -5575,7 +5575,9 @@ $parser-&gt;parse_file( $some_xml_file );</programlisting>
                     '1'. If that happens, the handling of the URI will be passed to that callback group. Next, the URI will be passed to the
                     <emphasis>open</emphasis> callback, which should return a <emphasis>reference</emphasis> to the data stream if it successfully opened the
                     file, '0' otherwise. If opening the stream was successful, the <emphasis>read</emphasis> callback will be called repeatedly until it
-                    returns an empty string. After the read callback, the <emphasis>close</emphasis> callback will be called to close the stream.</para>
+                    returns an empty string. The <emphasis>read</emphasis> callback receives the data stream reference (as returned by <emphasis>open</emphasis>)
+                    and a maximum byte count; it must return at most that many bytes. Returning more is treated as an I/O error: a warning is emitted and parsing fails.
+                    After the read callback, the <emphasis>close</emphasis> callback will be called to close the stream.</para>
                 </sect3>
 
                 <sect3>
