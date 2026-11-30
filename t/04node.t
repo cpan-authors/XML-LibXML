@@ -10,7 +10,7 @@
 
 # since all tests are run on a preparsed
 
-use Test::More tests => 247;
+use Test::More tests => 252;
 
 use XML::LibXML;
 use XML::LibXML::Common qw(:libxml);
@@ -924,6 +924,40 @@ EOF
     my $ret  = $elem->addSibling($elem);
     # TEST
     ok( !defined $ret, 'addSibling with itself returns undef' );
+}
+
+{
+    # GH #301: addSibling with a node that is already the last sibling.
+    # libxml2 <= 2.12 corrupts the tree (elements) or segfaults (text
+    # nodes via self-merge) because xmlAddSibling checks cur==elem
+    # before jumping cur to parent->last.
+
+    # Element case: node stays in place, tree not corrupted.
+    my $doc = XML::LibXML->new->parse_string('<r><a/><b/></r>');
+    my $r   = $doc->documentElement;
+    my $a   = $r->firstChild;
+    my $b   = ($r->childNodes)[1];
+    my $ret = $a->addSibling($b);
+    # TEST
+    is( $ret->nodeName, 'b', 'addSibling last sibling element: returns the node' );
+    my @cn = $r->childNodes;
+    # TEST
+    is( scalar(@cn), 2, 'addSibling last sibling element: child count unchanged' );
+    # TEST
+    ok( !$b->isSameNode($b->nextSibling // XML::LibXML::Element->new('x')),
+        'addSibling last sibling element: no self-loop in nextSibling' );
+
+    # Text case: would segfault on libxml2 <= 2.12 without the guard.
+    $doc = XML::LibXML->new->parse_string('<r><a/>tail</r>');
+    $r   = $doc->documentElement;
+    $a   = $r->firstChild;
+    my $text = $r->lastChild;
+    $ret = $a->addSibling($text);
+    # TEST
+    is( $ret->textContent, 'tail', 'addSibling last sibling text: content preserved' );
+    @cn = $r->childNodes;
+    # TEST
+    is( scalar(@cn), 2, 'addSibling last sibling text: child count unchanged' );
 }
 
 {

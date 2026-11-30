@@ -5377,7 +5377,19 @@ addSibling( self, nNode )
         proxy = PmmPROXYNODE(nNode);
 
         if ( anchor != NULL ) {
-            ret = xmlAddSibling( anchor, nNode );
+            /* libxml2 <= 2.12: xmlAddSibling checks cur==elem BEFORE
+             * jumping cur to parent->last.  When nNode is already the
+             * last sibling the identity check is bypassed, corrupting
+             * the tree (elements) or segfaulting (text self-merge).
+             * Fixed upstream in 2.13 (xmlInsertNode).  (GH #301) */
+            if ( anchor->parent != NULL
+                 && anchor->parent->last == nNode
+                 && anchor != nNode ) {
+                ret = nNode;
+            }
+            else {
+                ret = xmlAddSibling( anchor, nNode );
+            }
         }
         else {
             /*
