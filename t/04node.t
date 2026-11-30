@@ -10,7 +10,7 @@
 
 # since all tests are run on a preparsed
 
-use Test::More tests => 242;
+use Test::More tests => 247;
 
 use XML::LibXML;
 use XML::LibXML::Common qw(:libxml);
@@ -1025,4 +1025,78 @@ EOF
     ok(!$r->hasAttributeNS('urn:p', 'a'), 'same-document adoptNode removes the attribute');
     # TEST
     is($r->getAttribute('b'), '2', 'same-document adoptNode keeps the sibling attribute');
+}
+
+# GH #304 — child of a document-owned fragment must outlive the fragment
+{
+    my $doc = XML::LibXML::Document->new('1.0', 'UTF-8');
+    my $child;
+    {
+        my $frag = $doc->createDocumentFragment;
+        $frag->appendChild($doc->createElement('a'));
+        $child = $frag->firstChild;
+    }
+    # TEST
+    is($child->nodeName, 'a',
+       'GH #304: firstChild of document-owned fragment survives fragment scope');
+}
+
+{
+    my $doc = XML::LibXML::Document->new('1.0', 'UTF-8');
+    my $child;
+    {
+        my $frag = $doc->createDocumentFragment;
+        $frag->appendChild($doc->createElement('b'));
+        $child = $frag->lastChild;
+    }
+    # TEST
+    is($child->nodeName, 'b',
+       'GH #304: lastChild of document-owned fragment survives fragment scope');
+}
+
+{
+    my $doc = XML::LibXML::Document->new('1.0', 'UTF-8');
+    my @children;
+    {
+        my $frag = $doc->createDocumentFragment;
+        $frag->appendChild($doc->createElement('c'));
+        $frag->appendChild($doc->createElement('d'));
+        @children = $frag->childNodes;
+    }
+    # TEST
+    is(scalar @children, 2,
+       'GH #304: childNodes of document-owned fragment survive fragment scope');
+}
+
+{
+    my $doc = XML::LibXML::Document->new('1.0', 'UTF-8');
+    my $deep;
+    {
+        my $frag = $doc->createDocumentFragment;
+        my $outer = $doc->createElement('outer');
+        $outer->appendChild($doc->createElement('inner'));
+        $frag->appendChild($outer);
+        $deep = $frag->firstChild->firstChild;
+    }
+    # TEST
+    is($deep->nodeName, 'inner',
+       'GH #304: deeply nested child of document-owned fragment survives');
+}
+
+{
+    # GH #304: a nested node reached without materialising its ancestors
+    # (e.g. via findnodes) must also keep the fragment alive.
+    my $doc = XML::LibXML::Document->new('1.0', 'UTF-8');
+    my $deep;
+    {
+        my $frag = $doc->createDocumentFragment;
+        my $outer = $doc->createElement('outer');
+        $outer->appendChild($doc->createElement('inner'));
+        $frag->appendChild($outer);
+        undef $outer;
+        ($deep) = $frag->findnodes('.//inner');
+    }
+    # TEST
+    is($deep->parentNode->nodeName, 'outer',
+       'GH #304: findnodes result inside document-owned fragment survives');
 }
