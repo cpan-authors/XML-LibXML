@@ -537,18 +537,23 @@ PmmNodeToSv( xmlNodePtr node, ProxyNodePtr owner )
                 if ( owner != NULL ) {
                     /* A document fragment is never part of the document
                      * tree, so it is always the root of its own subtree.
-                     * Children inside a fragment must be owned by the
+                     * Nodes anywhere inside a fragment (found by walking
+                     * up to the subtree root) must be owned by the
                      * fragment proxy, not the document proxy — otherwise
                      * the fragment can be freed while Perl still holds
                      * references to its children.
                      */
-                    if ( node->parent != NULL
-                         && node->parent->type == XML_DOCUMENT_FRAG_NODE
-                         && node->parent->_private != NULL )
+                    xmlNodePtr root = node->parent;
+                    while ( root != NULL && root->parent != NULL ) {
+                        root = root->parent;
+                    }
+                    if ( root != NULL
+                         && root->type == XML_DOCUMENT_FRAG_NODE
+                         && root->_private != NULL )
                     {
                         ProxyNodePtr frag_owner =
-                            (ProxyNodePtr)node->parent->_private;
-                        dfProxy->owner = node->parent;
+                            (ProxyNodePtr)root->_private;
+                        dfProxy->owner = root;
                         PmmREFCNT_inc( frag_owner );
                     }
                     else {

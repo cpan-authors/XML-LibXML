@@ -10,7 +10,7 @@
 
 # since all tests are run on a preparsed
 
-use Test::More tests => 246;
+use Test::More tests => 247;
 
 use XML::LibXML;
 use XML::LibXML::Common qw(:libxml);
@@ -1081,4 +1081,22 @@ EOF
     # TEST
     is($deep->nodeName, 'inner',
        'GH #304: deeply nested child of document-owned fragment survives');
+}
+
+{
+    # GH #304: a nested node reached without materialising its ancestors
+    # (e.g. via findnodes) must also keep the fragment alive.
+    my $doc = XML::LibXML::Document->new('1.0', 'UTF-8');
+    my $deep;
+    {
+        my $frag = $doc->createDocumentFragment;
+        my $outer = $doc->createElement('outer');
+        $outer->appendChild($doc->createElement('inner'));
+        $frag->appendChild($outer);
+        undef $outer;
+        ($deep) = $frag->findnodes('.//inner');
+    }
+    # TEST
+    is($deep->parentNode->nodeName, 'outer',
+       'GH #304: findnodes result inside document-owned fragment survives');
 }
