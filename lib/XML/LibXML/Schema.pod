@@ -43,8 +43,15 @@ The location parameter allows one to parse a schema from the filesystem or a
 
 The string parameter will parse the schema from the given XML string.
 
+Unlike XML::LibXML::RelaxNG, there is no DOM parameter. To build a schema from
+a pre-parsed document, pass C<<<<<< string =E<gt> $doc-E<gt>toString >>>>>>.
+
 Note that the constructor will die() if the schema does not meed the
 constraints of the XML Schema specification.
+
+The constructor also dies if neither the location nor the string parameter is
+given (for example, because of a misspelled parameter name). If one of them is
+given but its value is undef, the constructor returns undef.
 
 
 =item validate

@@ -16,7 +16,7 @@ BEGIN {
     use XML::LibXML;
 
     if ( XML::LibXML::LIBXML_VERSION >= 20510 ) {
-        plan tests => 27;
+        plan tests => 34;
     }
     else {
         plan skip_all => 'Skip No RNG Support compiled';
@@ -218,10 +218,12 @@ print "# 8 parse schema from a document using 'doc' alias (GH #212)\n";
     ok ( $rngschema, 'RelaxNG accepts doc as alias for DOM' );
 
     my $valid_doc = $xmlparser->parse_file( $validfile );
-    my $valid = 0;
+    my $valid;
     eval { $valid = $rngschema->validate( $valid_doc ); };
     # TEST
-    is( $valid, 0, 'RelaxNG created with doc validates correctly' );
+    is( $@, '', 'RelaxNG created with doc validates without error' );
+    # TEST
+    is( $valid, 0, 'RelaxNG created with doc returns 0 for a valid document' );
 
     my $invalid_doc = $xmlparser->parse_file( $invalidfile );
     eval { $rngschema->validate( $invalid_doc ); };
@@ -233,18 +235,52 @@ print "# 9 croak on unrecognized parameters (GH #212)\n";
 {
     eval { XML::LibXML::RelaxNG->new( bogus => 'whatever' ); };
     # TEST
-    like( $@, qr{expected 'location', 'string', or 'DOM' parameter},
+    like( $@, qr{^XML::LibXML::RelaxNG->new: expected 'location', 'string', 'DOM' or 'doc' parameter},
         'RelaxNG croaks on unrecognized parameter' );
 
     eval { XML::LibXML::RelaxNG->new(); };
     # TEST
-    like( $@, qr{expected 'location', 'string', or 'DOM' parameter},
+    like( $@, qr{expected 'location', 'string', 'DOM' or 'doc' parameter},
         'RelaxNG croaks when called with no parameters' );
 
     eval { XML::LibXML::Schema->new( bogus => 'whatever' ); };
     # TEST
-    like( $@, qr{expected 'location' or 'string' parameter},
+    like( $@, qr{^XML::LibXML::Schema->new: expected 'location' or 'string' parameter},
         'Schema croaks on unrecognized parameter' );
+
+    eval { XML::LibXML::Schema->new( DOM => $xmlparser->parse_file( $file ) ); };
+    # TEST
+    like( $@, qr{'DOM'/'doc' parameters are not supported},
+        'Schema croaks with a specific message on DOM parameter' );
+
+    @My::RelaxNG::ISA = ('XML::LibXML::RelaxNG');
+    eval { My::RelaxNG->new( bogus => 1 ); };
+    # TEST
+    like( $@, qr{^My::RelaxNG->new: }, 'croak message names the subclass' );
+}
+
+print "# 10 known parameter with an undef value returns undef (GH #212)\n";
+{
+    my ( $rng, $xsd );
+    eval { $rng = XML::LibXML::RelaxNG->new( location => undef ); };
+    # TEST
+    ok( !$@ && !defined $rng, 'RelaxNG->new(location => undef) returns undef without dying' );
+
+    eval { $rng = XML::LibXML::RelaxNG->new( DOM => undef ); };
+    # TEST
+    ok( !$@ && !defined $rng, 'RelaxNG->new(DOM => undef) returns undef without dying' );
+
+    eval { $xsd = XML::LibXML::Schema->new( location => undef ); };
+    # TEST
+    ok( !$@ && !defined $xsd, 'Schema->new(location => undef) returns undef without dying' );
+}
+
+print "# 11 DOM and doc together are rejected (GH #212)\n";
+{
+    my $doc = $xmlparser->parse_file( $file );
+    eval { XML::LibXML::RelaxNG->new( DOM => $doc, doc => $doc ); };
+    # TEST
+    like( $@, qr{pass only one of 'DOM' or 'doc'}, 'RelaxNG croaks when both DOM and doc are given' );
 }
 
 } # Version >= 20510 test
