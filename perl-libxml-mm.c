@@ -535,8 +535,26 @@ PmmNodeToSv( xmlNodePtr node, ProxyNodePtr owner )
             /* fprintf(stderr, " at 0x%08.8X\n", dfProxy); */
             if ( dfProxy != NULL ) {
                 if ( owner != NULL ) {
-                    dfProxy->owner = PmmNODE( owner );
-                    PmmREFCNT_inc( owner );
+                    /* A document fragment is never part of the document
+                     * tree, so it is always the root of its own subtree.
+                     * Children inside a fragment must be owned by the
+                     * fragment proxy, not the document proxy — otherwise
+                     * the fragment can be freed while Perl still holds
+                     * references to its children.
+                     */
+                    if ( node->parent != NULL
+                         && node->parent->type == XML_DOCUMENT_FRAG_NODE
+                         && node->parent->_private != NULL )
+                    {
+                        ProxyNodePtr frag_owner =
+                            (ProxyNodePtr)node->parent->_private;
+                        dfProxy->owner = node->parent;
+                        PmmREFCNT_inc( frag_owner );
+                    }
+                    else {
+                        dfProxy->owner = PmmNODE( owner );
+                        PmmREFCNT_inc( owner );
+                    }
                     /* fprintf(stderr, "REFCNT incremented on owner: 0x%08.8X\n", owner); */
                 }
                 else {
