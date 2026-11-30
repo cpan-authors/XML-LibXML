@@ -301,6 +301,16 @@ dictionaries are kept on a document node. Without mutex locks, it could happen
 in the previous example that the thread modifies the dictionary while other
 threads attempt to read from it, which could easily lead to a crash.
 
+The C<<<<<< no_network >>>>>> option of the parser and of XML::LibXML::RelaxNG and XML::LibXML::Schema, as
+well as per-parser external entity handlers (C<<<<<< ext_ent_handler >>>>>>), are implemented by temporarily replacing libxml2's external entity loader
+for the duration of the parse and restoring the previous loader afterwards.
+libxml2's external entity loader (C<<<<<< xmlSetExternalEntityLoader >>>>>>) is a single, process-wide setting shared by all threads, so this swap is not
+thread-safe. If two threads parse concurrently and at least one of them uses
+one of these options, a thread may parse with the other thread's loader, and an
+interleaved restore may leave the wrong loader installed for the rest of the
+process (for example, silently dropping the C<<<<<< no_network >>>>>> restriction). Applications that parse documents or schemas from several threads
+with these options should serialize all parsing with a shared mutex lock.
+
 
 =head1 VERSION INFORMATION
 

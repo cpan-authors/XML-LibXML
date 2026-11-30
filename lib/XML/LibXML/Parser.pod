@@ -810,6 +810,9 @@ external entities) will fail (unless custom callbacks are defined).
 
 It may be necessary to use the flag C<<<<<< recover >>>>>> for processing documents requiring such resources while networking is off.
 
+This option temporarily replaces libxml2's process-wide external entity loader
+and is therefore not thread-safe; see the section on thread support in L<<<<<< XML::LibXML >>>>>>.
+
 
 =item clean_namespaces
 
