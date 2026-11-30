@@ -2099,8 +2099,15 @@ sub new {
     elsif ( defined $args{string} ) {
         $self = $class->parse_buffer( $args{string}, XML::LibXML->_parser_options(\%args), $args{recover} );
     }
-    elsif ( defined $args{DOM} ) {
-        $self = $class->parse_document( $args{DOM}, XML::LibXML->_parser_options(\%args), $args{recover} );
+    elsif ( defined $args{DOM} or defined $args{doc} ) {
+        if ( defined $args{DOM} and defined $args{doc} ) {
+            Carp::croak("$class->new: pass only one of 'DOM' or 'doc' (they are aliases)");
+        }
+        my $doc = defined $args{DOM} ? $args{DOM} : $args{doc};
+        $self = $class->parse_document( $doc, XML::LibXML->_parser_options(\%args), $args{recover} );
+    }
+    elsif ( not grep { exists $args{$_} } qw(location string DOM doc) ) {
+        Carp::croak("$class->new: expected 'location', 'string', 'DOM' or 'doc' parameter");
     }
 
     return $self;
@@ -2122,6 +2129,12 @@ sub new {
     }
     elsif ( defined $args{string} ) {
         $self = $class->parse_buffer( $args{string}, XML::LibXML->_parser_options(\%args), $args{recover} );
+    }
+    elsif ( exists $args{DOM} or exists $args{doc} ) {
+        Carp::croak("$class->new: 'DOM'/'doc' parameters are not supported; pass the schema as 'string' or 'location'");
+    }
+    elsif ( not grep { exists $args{$_} } qw(location string) ) {
+        Carp::croak("$class->new: expected 'location' or 'string' parameter");
     }
 
     return $self;

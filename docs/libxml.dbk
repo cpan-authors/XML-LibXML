@@ -5914,7 +5914,8 @@ $doc = XML::LibXML-&gt;new-&gt;parse_file($url);</programlisting>
                     <funcsynopsis>
                         <funcsynopsisinfo>$rngschema = XML::LibXML::RelaxNG-&gt;new( location =&gt; $filename_or_url, no_network =&gt; 1 );
 $rngschema = XML::LibXML::RelaxNG-&gt;new( string =&gt; $xmlschemastring, no_network =&gt; 1 );
-$rngschema = XML::LibXML::RelaxNG-&gt;new( DOM =&gt; $doc, no_network =&gt; 1 );</funcsynopsisinfo>
+$rngschema = XML::LibXML::RelaxNG-&gt;new( DOM =&gt; $doc, no_network =&gt; 1 );
+$rngschema = XML::LibXML::RelaxNG-&gt;new( doc =&gt; $doc, no_network =&gt; 1 );</funcsynopsisinfo>
                     </funcsynopsis>
 
                     <para>The constructor of XML::LibXML::RelaxNG needs to be called with list of parameters. At least location, string or DOM parameter is required to
@@ -5928,9 +5929,13 @@ $rngschema = XML::LibXML::RelaxNG-&gt;new( DOM =&gt; $doc, no_network =&gt; 1 );
 
                     <para>The string parameter will parse the schema from the given XML string.</para>
 
-                    <para>The DOM parameter allows one to parse the schema from a pre-parsed <xref linkend="XML-LibXML-Document"/>.</para>
+                    <para>The DOM parameter allows one to parse the schema from a pre-parsed <xref linkend="XML-LibXML-Document"/>.
+                    doc is accepted as an alias for DOM; passing both is an error.</para>
 
                     <para>Note that the constructor will die() if the schema does not meed the constraints of the RelaxNG specification.</para>
+
+                    <para>The constructor also dies if none of the location, string, DOM or doc parameters is given (for example, because of
+                    a misspelled parameter name). If one of them is given but its value is undef, the constructor returns undef.</para>
                 </listitem>
             </varlistentry>
 
@@ -5995,7 +6000,13 @@ $xmlschema = XML::LibXML::Schema-&gt;new( string =&gt; $xmlschemastring, no_netw
 
                     <para>The string parameter will parse the schema from the given XML string.</para>
 
+                    <para>Unlike XML::LibXML::RelaxNG, there is no DOM parameter. To build a schema from a pre-parsed document, pass
+                    <literal>string =&gt; $doc-&gt;toString</literal>.</para>
+
                     <para>Note that the constructor will die() if the schema does not meed the constraints of the XML Schema specification.</para>
+
+                    <para>The constructor also dies if neither the location nor the string parameter is given (for example, because of
+                    a misspelled parameter name). If one of them is given but its value is undef, the constructor returns undef.</para>
                 </listitem>
             </varlistentry>
 
