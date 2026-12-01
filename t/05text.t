@@ -6,7 +6,7 @@
 use strict;
 use warnings;
 
-use Test::More tests => 59;
+use Test::More tests => 61;
 
 use XML::LibXML;
 
@@ -85,6 +85,15 @@ my $doc = XML::LibXML::Document->new();
     is( $textnode->nodeValue(), "obar", 'Removal 6');
 
     # 5. Replacement
+    $textnode->setData( "test" );
+    $textnode->replaceData( 1, 2, "" );
+    # TEST
+    is( $textnode->nodeValue(), "test",
+        'Empty replaceData does not change value (GH #313)');
+    $textnode->replaceData( 1, 2, "" ) for 1..100;
+    # TEST
+    is( $textnode->nodeValue(), "test",
+        'Repeated empty replaceData does not leak (GH #313)');
     $textnode->setData( "test" );
     $textnode->replaceData( 1,2, "phish" );
     # TEST
