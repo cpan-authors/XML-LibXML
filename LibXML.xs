@@ -7053,8 +7053,8 @@ insertData( self, offset, value )
                 else {
                     domSetNodeValue( self, encstring );
                 }
-                xmlFree(encstring);
             }
+            xmlFree(encstring);
         }
 
 void
@@ -7162,8 +7162,8 @@ replaceData( self, offset,length, value )
                     xmlFree( data );
                 }
 
-                xmlFree(encstring);
             }
+            xmlFree(encstring);
         }
 
 MODULE = XML::LibXML         PACKAGE = XML::LibXML::Comment
