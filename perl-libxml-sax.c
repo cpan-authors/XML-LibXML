@@ -50,11 +50,18 @@ extern "C" {
 #define NSDELIM ':'
 /* #define NSDEFAULTURI "http://www.w3.org/XML/1998/namespace" */
 #define NSDEFAULTURI "http://www.w3.org/2000/xmlns/"
+/* Per-element namespace declaration frame for SAX2 end_prefix_mapping */
+typedef struct _PmmNsFrame PmmNsFrame;
+struct _PmmNsFrame {
+    PmmNsFrame *parent;
+    int nb_namespaces;
+    xmlChar **pairs; /* [prefix0, uri0, prefix1, uri1, ...] (owned copies) */
+};
+
 typedef struct {
     SV * parser;
-    xmlNodePtr ns_stack;
+    PmmNsFrame *ns_frames;
     HV * locator;
-    xmlDocPtr ns_stack_root;
     SV * handler;
     SV * saved_error;
     struct CBuffer *charbuf;
@@ -312,6 +319,88 @@ xmlChar * CBufferCharacters(struct CBuffer *buffer) {
 /* end character buffering functions */
 
 
+/* Namespace frame helpers for SAX2 */
+
+static void
+PmmNsFramePush(PmmSAXVectorPtr sax, int nb_namespaces,
+               const xmlChar **namespaces)
+{
+    PmmNsFrame *frame;
+    int i;
+
+    frame = (PmmNsFrame *)xmlMalloc(sizeof(PmmNsFrame));
+    if (frame == NULL)
+    {
+        return;
+    }
+    frame->parent = sax->ns_frames;
+    frame->nb_namespaces = nb_namespaces;
+    if (nb_namespaces > 0)
+    {
+        frame->pairs = (xmlChar **)xmlMalloc(2 * nb_namespaces * sizeof(xmlChar *));
+        if (frame->pairs == NULL)
+        {
+            xmlFree(frame);
+            return;
+        }
+        for (i = 0; i < nb_namespaces; i++)
+        {
+            frame->pairs[2 * i]     = namespaces[2 * i]
+                                      ? xmlStrdup(namespaces[2 * i])
+                                      : NULL;
+            frame->pairs[2 * i + 1] = namespaces[2 * i + 1]
+                                      ? xmlStrdup(namespaces[2 * i + 1])
+                                      : NULL;
+        }
+    }
+    else
+    {
+        frame->pairs = NULL;
+    }
+    sax->ns_frames = frame;
+}
+
+static void
+PmmNsFramePop(PmmSAXVectorPtr sax)
+{
+    PmmNsFrame *frame = sax->ns_frames;
+    PmmNsFrame *parent;
+    int i;
+
+    if (frame == NULL)
+    {
+        return;
+    }
+    parent = frame->parent;
+    for (i = 0; i < frame->nb_namespaces; i++)
+    {
+        if (frame->pairs[2 * i])
+        {
+            xmlFree(frame->pairs[2 * i]);
+        }
+        if (frame->pairs[2 * i + 1])
+        {
+            xmlFree(frame->pairs[2 * i + 1]);
+        }
+    }
+    if (frame->pairs)
+    {
+        xmlFree(frame->pairs);
+    }
+    xmlFree(frame);
+    sax->ns_frames = parent;
+}
+
+static void
+PmmNsFrameFreeAll(PmmSAXVectorPtr sax)
+{
+    while (sax->ns_frames)
+    {
+        PmmNsFramePop(sax);
+    }
+}
+
+
 void
 PmmSAXInitContext( xmlParserCtxtPtr ctxt, SV * parser, SV * saved_error )
 {
@@ -328,13 +417,7 @@ PmmSAXInitContext( xmlParserCtxtPtr ctxt, SV * parser, SV * saved_error )
         croak("Out of memory in PmmSAXInitContext");
     }
 
-    vec->ns_stack_root = xmlNewDoc(NULL);
-    vec->ns_stack      = xmlNewDocNode(vec->ns_stack_root,
-                                       NULL,
-                                       (const xmlChar*)"stack",
-                                       NULL );
-
-    xmlAddChild((xmlNodePtr)vec->ns_stack_root, vec->ns_stack);
+    vec->ns_frames = NULL;
 
     vec->locator = NULL;
 
@@ -391,8 +474,8 @@ PmmSAXCloseContext( xmlParserCtxtPtr ctxt )
     SvREFCNT_dec( vec->parser );
     vec->parser = NULL;
 
-    xmlFreeDoc( vec->ns_stack_root );
-    vec->ns_stack_root = NULL;
+    PmmNsFrameFreeAll( vec );
+    vec->ns_frames = NULL;
 
     if ( vec->locator != NULL ) {
         SvREFCNT_dec( vec->locator );
@@ -404,18 +487,7 @@ PmmSAXCloseContext( xmlParserCtxtPtr ctxt )
 }
 
 
-xmlNsPtr
-PmmGetNsMapping( xmlNodePtr ns_stack, const xmlChar * prefix )
-{
-    if ( ns_stack != NULL ) {
-        return xmlSearchNs( ns_stack->doc, ns_stack, prefix );
-    }
-
-    return NULL;
-}
-
-
-void
+static void
 PSaxStartPrefix( PmmSAXVectorPtr sax, const xmlChar * prefix,
                  const xmlChar * uri, SV * handler )
 {
@@ -460,7 +532,7 @@ PSaxStartPrefix( PmmSAXVectorPtr sax, const xmlChar * prefix,
     CLEAR_SERROR_HANDLER
 }
 
-void
+static void
 PSaxEndPrefix( PmmSAXVectorPtr sax, const xmlChar * prefix,
                const xmlChar * uri, SV * handler )
 {
@@ -505,148 +577,9 @@ PSaxEndPrefix( PmmSAXVectorPtr sax, const xmlChar * prefix,
     CLEAR_SERROR_HANDLER
 }
 
-void
-PmmExtendNsStack( PmmSAXVectorPtr sax , const xmlChar * name) {
-    xmlNodePtr newNS = NULL;
-    xmlChar * localname = NULL;
-    xmlChar * prefix = NULL;
-
-    localname = xmlSplitQName( NULL, name, &prefix );
-    if ( prefix != NULL ) {
-        /* check if we can find a namespace with that prefix... */
-        xmlNsPtr ns = xmlSearchNs( sax->ns_stack->doc, sax->ns_stack, prefix );
-
-        if ( ns != NULL ) {
-            newNS = xmlNewDocNode( sax->ns_stack_root, ns, localname, NULL );
-        }
-        else {
-            newNS = xmlNewDocNode( sax->ns_stack_root, NULL, name, NULL );
-        }
-    }
-    else {
-        newNS = xmlNewDocNode( sax->ns_stack_root, NULL, name, NULL );
-    }
-
-    if ( newNS != NULL ) {
-        xmlAddChild(sax->ns_stack, newNS);
-        sax->ns_stack = newNS;
-    }
-
-    if ( localname != NULL ) {
-        xmlFree( localname ) ;
-    }
-    if ( prefix != NULL ) {
-        xmlFree( prefix );
-    }
-}
-
-void
-PmmNarrowNsStack( PmmSAXVectorPtr sax, SV *handler )
-{
-    xmlNodePtr parent = sax->ns_stack->parent;
-    xmlNsPtr list = sax->ns_stack->nsDef;
-
-    while ( list ) {
-        if ( !xmlStrEqual(list->prefix, (const xmlChar*)"xml") ) {
-            PSaxEndPrefix( sax, list->prefix, list->href, handler );
-        }
-        list = list->next;
-    }
-    xmlUnlinkNode(sax->ns_stack);
-    xmlFreeNode(sax->ns_stack);
-    sax->ns_stack = parent;
-}
-
-void
-PmmAddNamespace( PmmSAXVectorPtr sax, const xmlChar * name,
-                 const xmlChar * href, SV *handler)
-{
-    xmlNsPtr ns         = NULL;
-    xmlChar * prefix    = NULL;
-    xmlChar * localname = NULL;
-
-
-    if ( sax->ns_stack == NULL ) {
-        return;
-    }
-
-    ns = xmlNewNs( sax->ns_stack, href, name );
-
-    if ( sax->ns_stack->ns == NULL ) {
-        localname = xmlSplitQName( NULL, sax->ns_stack->name, &prefix );
-
-        if ( name != NULL ) {
-            if ( xmlStrEqual( prefix , name ) ) {
-                xmlChar * oname = (xmlChar*)(sax->ns_stack->name);
-                sax->ns_stack->ns = ns;
-                xmlFree( oname );
-                sax->ns_stack->name = (const xmlChar*) xmlStrdup( localname );
-            }
-        }
-        else if ( prefix == NULL ) {
-            sax->ns_stack->ns = ns;
-        }
-    }
-
-    if ( prefix ) {
-        xmlFree( prefix );
-    }
-    if ( localname ) {
-        xmlFree( localname );
-    }
-
-    PSaxStartPrefix( sax, name, href, handler );
-}
-
 #define XML_STR_NOT_EMPTY(s) ((s)[0] != 0)
 
-HV *
-PmmGenElementSV( pTHX_ PmmSAXVectorPtr sax, const xmlChar * name )
-{
-    HV * retval = newHV();
-    xmlChar * localname = NULL;
-    xmlChar * prefix    = NULL;
-
-    xmlNsPtr ns = NULL;
-
-    if ( name != NULL && XML_STR_NOT_EMPTY( name )  ) {
-        (void) hv_store(retval, "Name", 4,
-                 _C2Sv(name, NULL), NameHash);
-
-        localname = xmlSplitQName(NULL, name, &prefix);
-        if (localname != NULL) xmlFree(localname);
-        ns = PmmGetNsMapping( sax->ns_stack, prefix );
-        if (prefix != NULL) xmlFree(prefix);
-
-        if ( ns != NULL ) {
-            (void) hv_store(retval, "NamespaceURI", 12,
-                     _C2Sv(ns->href, NULL), NsURIHash);
-            if ( ns->prefix ) {
-                (void) hv_store(retval, "Prefix", 6,
-                         _C2Sv(ns->prefix, NULL), PrefixHash);
-            }
-            else {
-                (void) hv_store(retval, "Prefix", 6,
-                         _C2Sv((const xmlChar *)"",NULL), PrefixHash);
-            }
-
-            (void) hv_store(retval, "LocalName", 9,
-                     _C2Sv(sax->ns_stack->name, NULL), LocalNameHash);
-        }
-        else {
-            (void) hv_store(retval, "NamespaceURI", 12,
-                     _C2Sv((const xmlChar *)"",NULL), NsURIHash);
-            (void) hv_store(retval, "Prefix", 6,
-                     _C2Sv((const xmlChar *)"",NULL), PrefixHash);
-            (void) hv_store(retval, "LocalName", 9,
-                     _C2Sv(name, NULL), LocalNameHash);
-        }
-    }
-
-    return retval;
-}
-
-xmlChar *
+static xmlChar *
 PmmGenNsName( const xmlChar * name, const xmlChar * nsURI )
 {
     int namelen = 0;
@@ -668,125 +601,28 @@ PmmGenNsName( const xmlChar * name, const xmlChar * nsURI )
     return retval;
 }
 
-HV *
-PmmGenAttributeHashSV( pTHX_ PmmSAXVectorPtr sax,
-                       const xmlChar **attr, SV * handler )
+static xmlChar *
+PmmBuildQName( const xmlChar * prefix, const xmlChar * localname )
 {
-    HV * retval     = NULL;
-    HV * atV        = NULL;
-    xmlNsPtr ns     = NULL;
+    xmlChar * qname;
+    int plen;
+    int llen;
 
-    U32 atnameHash = 0;
-    int len = 0;
-
-    const xmlChar * nsURI = NULL;
-    const xmlChar **ta    = attr;
-    const xmlChar * name  = NULL;
-    const xmlChar * value = NULL;
-
-    xmlChar * keyname     = NULL;
-    xmlChar * localname   = NULL;
-    xmlChar * prefix      = NULL;
-
-    retval = newHV();
-
-    if ( ta != NULL ) {
-        while ( *ta != NULL ) {
-            atV = newHV();
-            name = *ta;  ta++;
-            value = *ta; ta++;
-
-            if ( name != NULL && XML_STR_NOT_EMPTY( name ) ) {
-                localname = xmlSplitQName(NULL, name, &prefix);
-
-                (void) hv_store(atV, "Name", 4,
-                         _C2Sv(name, NULL), NameHash);
-                if ( value != NULL ) {
-                    (void) hv_store(atV, "Value", 5,
-                             _C2Sv(value, NULL), ValueHash);
-                }
-
-                if ( xmlStrEqual( (const xmlChar *)"xmlns", name ) ) {
-                    /* a default namespace */
-                    PmmAddNamespace( sax, NULL, value, handler);
-                    /* nsURI = (const xmlChar*)NSDEFAULTURI; */
-                    nsURI = NULL;
-                    (void) hv_store(atV, "Name", 4,
-                             _C2Sv(name, NULL), NameHash);
-
-                    (void) hv_store(atV, "Prefix", 6,
-                             _C2Sv((const xmlChar *)"", NULL), PrefixHash);
-                    (void) hv_store(atV, "LocalName", 9,
-                             _C2Sv(name,NULL), LocalNameHash);
-                    (void) hv_store(atV, "NamespaceURI", 12,
-                             _C2Sv((const xmlChar *)"", NULL), NsURIHash);
-
-                }
-                else if (xmlStrncmp((const xmlChar *)"xmlns:", name, 6 ) == 0 ) {
-                    PmmAddNamespace( sax,
-                                     localname,
-                                     value,
-                                     handler);
-
-                    nsURI = (const xmlChar*)NSDEFAULTURI;
-
-                    (void) hv_store(atV, "Prefix", 6,
-                             _C2Sv(prefix, NULL), PrefixHash);
-                    (void) hv_store(atV, "LocalName", 9,
-                             _C2Sv(localname, NULL), LocalNameHash);
-                    (void) hv_store(atV, "NamespaceURI", 12,
-                             _C2Sv((const xmlChar *)NSDEFAULTURI,NULL),
-                             NsURIHash);
-                }
-                else if ( prefix != NULL
-                          && (ns = PmmGetNsMapping( sax->ns_stack, prefix ) ) ) {
-                    nsURI = ns->href;
-
-                    (void) hv_store(atV, "NamespaceURI", 12,
-                             _C2Sv(ns->href, NULL), NsURIHash);
-                    (void) hv_store(atV, "Prefix", 6,
-                             _C2Sv(ns->prefix, NULL), PrefixHash);
-                    (void) hv_store(atV, "LocalName", 9,
-                             _C2Sv(localname, NULL), LocalNameHash);
-                }
-                else {
-                    nsURI = NULL;
-                    (void) hv_store(atV, "NamespaceURI", 12,
-                             _C2Sv((const xmlChar *)"", NULL), NsURIHash);
-                    (void) hv_store(atV, "Prefix", 6,
-                             _C2Sv((const xmlChar *)"", NULL), PrefixHash);
-                    (void) hv_store(atV, "LocalName", 9,
-                             _C2Sv(name, NULL), LocalNameHash);
-                }
-
-                keyname = PmmGenNsName( localname != NULL ? localname : name,
-                                        nsURI );
-
-                len = xmlStrlen( keyname );
-                PERL_HASH( atnameHash, (const char *)keyname, len );
-                (void) hv_store(retval,
-                         (const char *)keyname,
-                         len,
-                         newRV_noinc((SV*)atV),
-                         atnameHash );
-
-                if ( keyname != NULL ) {
-                    xmlFree( keyname );
-                }
-                if ( localname != NULL ) {
-                    xmlFree(localname);
-                }
-                localname = NULL;
-                if ( prefix != NULL ) {
-                    xmlFree( prefix );
-                }
-                prefix    = NULL;
-
-            }
+    if ( prefix != NULL && prefix[0] != 0 ) {
+        plen = xmlStrlen(prefix);
+        llen = xmlStrlen(localname);
+        qname = (xmlChar *)xmlMalloc(plen + 1 + llen + 1);
+        if (qname == NULL) {
+            return NULL;
         }
+        memcpy(qname, prefix, plen);
+        qname[plen] = ':';
+        memcpy(qname + plen + 1, localname, llen + 1);
     }
-
-    return retval;
+    else {
+        qname = xmlStrdup(localname);
+    }
+    return qname;
 }
 
 HV *
@@ -1048,17 +884,27 @@ PSaxEndDocument(void * ctx)
     CLEAR_SERROR_HANDLER
 }
 
-void
-PSaxStartElement(void *ctx, const xmlChar * name, const xmlChar** attr)
+static void
+PSaxStartElementNs(void *ctx,
+                   const xmlChar *localname,
+                   const xmlChar *prefix,
+                   const xmlChar *URI,
+                   int nb_namespaces,
+                   const xmlChar **namespaces,
+                   int nb_attributes,
+                   int nb_defaulted,
+                   const xmlChar **attributes)
 {
     xmlParserCtxtPtr ctxt = (xmlParserCtxtPtr)ctx;
     PmmSAXVectorPtr  sax  = (PmmSAXVectorPtr)ctxt->_private;
     dTHX;
-    HV * attrhash         = NULL;
-    HV * element          = NULL;
-    SV * handler          = sax->handler;
+    HV * element;
+    HV * attrhash;
+    SV * handler = sax->handler;
     SV * rv;
     SV * arv;
+    xmlChar * qname;
+    int i;
 
     dSP;
 
@@ -1072,20 +918,147 @@ PSaxStartElement(void *ctx, const xmlChar * name, const xmlChar** attr)
     ENTER;
     SAVETMPS;
 
-    PmmExtendNsStack(sax, name);
+    PmmNsFramePush(sax, nb_namespaces, namespaces);
 
-    attrhash = PmmGenAttributeHashSV(aTHX_ sax, attr, handler );
-    element  = PmmGenElementSV(aTHX_ sax, name);
+    for (i = 0; i < nb_namespaces; i++)
+    {
+        const xmlChar *ns_prefix = namespaces[i * 2];
+        const xmlChar *ns_uri    = namespaces[i * 2 + 1];
+        if ( !xmlStrEqual(ns_prefix, (const xmlChar *)"xml") )
+        {
+            PSaxStartPrefix(sax, ns_prefix, ns_uri, handler);
+        }
+    }
+
+    element = newHV();
+    qname = PmmBuildQName(prefix, localname);
+
+    (void) hv_store(element, "Name", 4,
+             _C2Sv(qname, NULL), NameHash);
+    (void) hv_store(element, "LocalName", 9,
+             _C2Sv(localname, NULL), LocalNameHash);
+    (void) hv_store(element, "NamespaceURI", 12,
+             _C2Sv(URI != NULL ? URI : (const xmlChar *)"", NULL),
+             NsURIHash);
+    (void) hv_store(element, "Prefix", 6,
+             _C2Sv(prefix != NULL ? prefix : (const xmlChar *)"", NULL),
+             PrefixHash);
+
+    if (qname != NULL)
+    {
+        xmlFree(qname);
+    }
+
+    attrhash = newHV();
+
+    for (i = 0; i < nb_attributes; i++)
+    {
+        const xmlChar *a_local = attributes[i * 5];
+        const xmlChar *a_prefix = attributes[i * 5 + 1];
+        const xmlChar *a_uri   = attributes[i * 5 + 2];
+        const xmlChar *a_val   = attributes[i * 5 + 3];
+        const xmlChar *a_end   = attributes[i * 5 + 4];
+        STRLEN a_vlen          = (STRLEN)(a_end - a_val);
+        HV * atV;
+        xmlChar *a_qname;
+        xmlChar *keyname;
+        int keylen;
+        U32 keyhash = 0;
+
+        atV = newHV();
+        a_qname = PmmBuildQName(a_prefix, a_local);
+
+        (void) hv_store(atV, "Name", 4,
+                 _C2Sv(a_qname, NULL), NameHash);
+        (void) hv_store(atV, "LocalName", 9,
+                 _C2Sv(a_local, NULL), LocalNameHash);
+        (void) hv_store(atV, "Value", 5,
+                 _C2Sv_len(a_val, a_vlen), ValueHash);
+        (void) hv_store(atV, "NamespaceURI", 12,
+                 _C2Sv(a_uri != NULL ? a_uri : (const xmlChar *)"", NULL),
+                 NsURIHash);
+        (void) hv_store(atV, "Prefix", 6,
+                 _C2Sv(a_prefix != NULL ? a_prefix : (const xmlChar *)"", NULL),
+                 PrefixHash);
+
+        keyname = PmmGenNsName(a_local, a_uri);
+        keylen = xmlStrlen(keyname);
+        PERL_HASH(keyhash, (const char *)keyname, keylen);
+        (void) hv_store(attrhash, (const char *)keyname, keylen,
+                 newRV_noinc((SV*)atV), keyhash);
+        xmlFree(keyname);
+
+        if (a_qname != NULL)
+        {
+            xmlFree(a_qname);
+        }
+    }
+
+    for (i = 0; i < nb_namespaces; i++)
+    {
+        const xmlChar *ns_prefix = namespaces[i * 2];
+        const xmlChar *ns_uri    = namespaces[i * 2 + 1];
+        HV * atV;
+        xmlChar *keyname;
+        int keylen;
+        U32 keyhash = 0;
+
+        atV = newHV();
+
+        if (ns_prefix != NULL && ns_prefix[0] != 0)
+        {
+            xmlChar *attr_name;
+            int plen = xmlStrlen(ns_prefix);
+
+            attr_name = (xmlChar *)xmlMalloc(6 + plen + 1);
+            if (attr_name != NULL)
+            {
+                memcpy(attr_name, "xmlns:", 6);
+                memcpy(attr_name + 6, ns_prefix, plen + 1);
+                (void) hv_store(atV, "Name", 4,
+                         _C2Sv(attr_name, NULL), NameHash);
+                xmlFree(attr_name);
+            }
+
+            (void) hv_store(atV, "Prefix", 6,
+                     _C2Sv((const xmlChar *)"xmlns", NULL), PrefixHash);
+            (void) hv_store(atV, "LocalName", 9,
+                     _C2Sv(ns_prefix, NULL), LocalNameHash);
+            (void) hv_store(atV, "NamespaceURI", 12,
+                     _C2Sv((const xmlChar *)NSDEFAULTURI, NULL), NsURIHash);
+
+            keyname = PmmGenNsName(ns_prefix,
+                                   (const xmlChar *)NSDEFAULTURI);
+        }
+        else
+        {
+            (void) hv_store(atV, "Name", 4,
+                     _C2Sv((const xmlChar *)"xmlns", NULL), NameHash);
+            (void) hv_store(atV, "Prefix", 6,
+                     _C2Sv((const xmlChar *)"", NULL), PrefixHash);
+            (void) hv_store(atV, "LocalName", 9,
+                     _C2Sv((const xmlChar *)"xmlns", NULL), LocalNameHash);
+            (void) hv_store(atV, "NamespaceURI", 12,
+                     _C2Sv((const xmlChar *)"", NULL), NsURIHash);
+
+            keyname = PmmGenNsName((const xmlChar *)"xmlns", NULL);
+        }
+
+        (void) hv_store(atV, "Value", 5,
+                 _C2Sv(ns_uri != NULL ? ns_uri : (const xmlChar *)"", NULL),
+                 ValueHash);
+
+        keylen = xmlStrlen(keyname);
+        PERL_HASH(keyhash, (const char *)keyname, keylen);
+        (void) hv_store(attrhash, (const char *)keyname, keylen,
+                 newRV_noinc((SV*)atV), keyhash);
+        xmlFree(keyname);
+    }
 
     arv = newRV_noinc((SV*)attrhash);
-    (void) hv_store( element,
-              "Attributes",
-              10,
-              arv,
-              AttributesHash );
+    (void) hv_store(element, "Attributes", 10, arv, AttributesHash);
 
     PUSHMARK(SP) ;
-
     XPUSHs(handler);
     rv = newRV_noinc((SV*)element);
     XPUSHs(rv);
@@ -1103,14 +1076,19 @@ PSaxStartElement(void *ctx, const xmlChar * name, const xmlChar** attr)
     CLEAR_SERROR_HANDLER
 }
 
-void
-PSaxEndElement(void *ctx, const xmlChar * name) {
+static void
+PSaxEndElementNs(void *ctx,
+                 const xmlChar *localname,
+                 const xmlChar *prefix,
+                 const xmlChar *URI)
+{
     xmlParserCtxtPtr ctxt = (xmlParserCtxtPtr)ctx;
     PmmSAXVectorPtr  sax  = (PmmSAXVectorPtr)ctxt->_private;
     dTHX;
-    SV * handler         = sax->handler;
+    SV * handler = sax->handler;
     SV * rv;
     HV * element;
+    xmlChar * qname;
 
     dSP;
 
@@ -1124,12 +1102,28 @@ PSaxEndElement(void *ctx, const xmlChar * name) {
     ENTER;
     SAVETMPS;
 
+    element = newHV();
+    qname = PmmBuildQName(prefix, localname);
+
+    (void) hv_store(element, "Name", 4,
+             _C2Sv(qname, NULL), NameHash);
+    (void) hv_store(element, "LocalName", 9,
+             _C2Sv(localname, NULL), LocalNameHash);
+    (void) hv_store(element, "NamespaceURI", 12,
+             _C2Sv(URI != NULL ? URI : (const xmlChar *)"", NULL),
+             NsURIHash);
+    (void) hv_store(element, "Prefix", 6,
+             _C2Sv(prefix != NULL ? prefix : (const xmlChar *)"", NULL),
+             PrefixHash);
+
+    if (qname != NULL)
+    {
+        xmlFree(qname);
+    }
+
     PUSHMARK(SP) ;
     XPUSHs(handler);
-
-    element = PmmGenElementSV(aTHX_ sax, name);
     rv = newRV_noinc((SV*)element);
-
     XPUSHs(rv);
     PUTBACK;
 
@@ -1143,7 +1137,21 @@ PSaxEndElement(void *ctx, const xmlChar * name) {
     FREETMPS ;
     LEAVE ;
 
-    PmmNarrowNsStack(sax, handler);
+    if (sax->ns_frames != NULL)
+    {
+        PmmNsFrame *frame = sax->ns_frames;
+        int j;
+        for (j = frame->nb_namespaces - 1; j >= 0; j--)
+        {
+            const xmlChar *ns_prefix = frame->pairs[j * 2];
+            const xmlChar *ns_uri    = frame->pairs[j * 2 + 1];
+            if ( !xmlStrEqual(ns_prefix, (const xmlChar *)"xml") )
+            {
+                PSaxEndPrefix(sax, ns_prefix, ns_uri, handler);
+            }
+        }
+        PmmNsFramePop(sax);
+    }
     CLEAR_SERROR_HANDLER
 }
 
@@ -1681,8 +1689,8 @@ PSaxGetHandler()
      */
     retval->endDocument   = NULL; /* PSaxEndDocument; */
 
-    retval->startElement  = PSaxStartElement;
-    retval->endElement    = PSaxEndElement;
+    retval->startElementNs = PSaxStartElementNs;
+    retval->endElementNs   = PSaxEndElementNs;
 
     retval->characters    = PSaxCharacters;
     retval->ignorableWhitespace = PSaxCharacters;
@@ -1699,14 +1707,7 @@ PSaxGetHandler()
 
     retval->externalSubset = PSaxExternalSubset;
 
-    /*
-    retval->internalSubset = (internalSubsetSAXFunc)&PSaxInternalSubset;
-    retval->elementDecl = (elementDeclSAXFunc)&PSaxElementDecl;
-    retval->entityDecl  = (entityDeclSAXFunc)&PSaxEntityDecl;
-    retval->notationDecl  = (notationDeclSAXFunc)&PSaxNotationDecl;
-    retval->attributeDecl  = (attributeDeclSAXFunc)&PSaxAttributeDecl;
-    retval->unparsedEntityDecl  = (unparsedEntityDeclSAXFunc)&PSaxUnparsedEntityDecl;
-    */
+    retval->initialized = XML_SAX2_MAGIC;
 
     return retval;
 }
