@@ -1,7 +1,7 @@
 use strict;
 use warnings;
 
-use Test::More tests => 21;
+use Test::More tests => 27;
 
 use XML::LibXML;
 
@@ -147,4 +147,43 @@ my $parser = XML::LibXML->new();
     my $frag = $parser->parse_balanced_chunk('<x xml:lang="en"/>');
     # TEST
     ok(!defined $frag->ownerDocument, 'fragment is not tied to a document');
+}
+
+# GH #305: on libxml2 >= 2.13, xmlAddID misclassifies xml:id as a
+# duplicate when the chunk is parsed without a document. The private-
+# document path (originally for the xml-namespace leak, GH #254) now
+# runs on all libxml2 versions, which also fixes this.
+{
+    my $frag = eval { $parser->parse_balanced_chunk('<a xml:id="i1"/>') };
+    # TEST
+    ok($frag, 'xml:id chunk parses without error');
+    my $child = $frag ? $frag->firstChild : undef;
+    # TEST
+    is($child && $child->getAttribute('xml:id'), 'i1',
+        'xml:id attribute value preserved');
+}
+
+{
+    my $frag = eval {
+        $parser->parse_balanced_chunk(
+            '<a xml:id="x1"/><b xml:id="x2"/><c xml:id="x3"/>')
+    };
+    # TEST
+    ok($frag, 'multiple xml:id nodes in one chunk');
+    my @ids = map { $_->getAttribute('xml:id') || '' } $frag->childNodes;
+    # TEST
+    is(join(',', @ids), 'x1,x2,x3', 'all xml:id values preserved');
+}
+
+{
+    my $frag = eval {
+        $parser->parse_balanced_chunk(
+            '<root xml:id="r1" xml:lang="en"><child xml:id="c1"/></root>')
+    };
+    # TEST
+    ok($frag, 'xml:id mixed with xml:lang parses');
+    my $root = $frag ? $frag->firstChild : undef;
+    # TEST
+    is($root && $root->firstChild && $root->firstChild->getAttribute('xml:id'),
+        'c1', 'nested xml:id preserved');
 }
