@@ -1572,6 +1572,67 @@ LibXML_get_reader_preserve_flag( xmlTextReaderPtr reader ) {
 
 #endif /* HAVE_READER_SUPPORT */
 
+/* GH #50: libxml2's HTML parser can extract a garbage charset from a
+   malformed meta tag (e.g. "UTF-8; X-Content-Type-Options=nosniff").
+   htmlDocDumpMemory uses htmlGetMetaEncoding to pick the output encoder,
+   so a garbage encoding makes every toString/toStringHTML fail.
+   htmlSetMetaEncoding cannot replace such values (it returns 0 and
+   leaves the attribute unchanged on libxml2 2.9–2.13), so we fix the
+   meta tag's content attribute directly with xmlSetProp, then align
+   doc->encoding. */
+static void
+LibXML_fixup_html_encoding(htmlDocPtr doc)
+{
+    const xmlChar *meta_enc;
+    xmlNodePtr root, cur, meta;
+    xmlChar *http_equiv;
+
+    if (doc == NULL)
+        return;
+
+    meta_enc = htmlGetMetaEncoding(doc);
+    if (meta_enc == NULL
+        || xmlParseCharEncoding((const char *)meta_enc) != XML_CHAR_ENCODING_ERROR)
+        return;
+
+    root = xmlDocGetRootElement((xmlDocPtr)doc);
+    if (root == NULL)
+        return;
+
+    for (cur = root->children; cur != NULL; cur = cur->next)
+    {
+        if (cur->type != XML_ELEMENT_NODE
+            || xmlStrcasecmp(cur->name, BAD_CAST "head") != 0)
+            continue;
+        for (meta = cur->children; meta != NULL; meta = meta->next)
+        {
+            if (meta->type != XML_ELEMENT_NODE
+                || xmlStrcasecmp(meta->name, BAD_CAST "meta") != 0)
+                continue;
+            http_equiv = xmlGetProp(meta, BAD_CAST "http-equiv");
+            if (http_equiv == NULL)
+                continue;
+            if (xmlStrcasecmp(http_equiv, BAD_CAST "Content-Type") == 0)
+            {
+                xmlSetProp(meta, BAD_CAST "content",
+                           BAD_CAST "text/html; charset=UTF-8");
+                xmlFree(http_equiv);
+                goto fix_doc_encoding;
+            }
+            xmlFree(http_equiv);
+        }
+        break;
+    }
+
+fix_doc_encoding:
+    if (doc->encoding != NULL
+        && xmlParseCharEncoding((const char *)doc->encoding) == XML_CHAR_ENCODING_ERROR)
+    {
+        xmlFree((xmlChar *)doc->encoding);
+        doc->encoding = xmlStrdup(BAD_CAST "UTF-8");
+    }
+}
+
 extern void boot_XML__LibXML__Devel(pTHX_ CV*);
 
 MODULE = XML::LibXML         PACKAGE = XML::LibXML
@@ -2231,6 +2292,7 @@ _parse_html_string(self, string, svURL, svEncoding, options = 0)
         }
 #endif
         if ( real_doc ) {
+            LibXML_fixup_html_encoding(real_doc);
 	   if (URL==NULL) {
              SV * newURI = sv_2mortal(newSVpvf("unknown-%p", (void*)real_doc));
              real_doc->URL = xmlStrdup((const xmlChar*)SvPV_nolen(newURI));
@@ -2288,6 +2350,7 @@ _parse_html_file(self, filename_sv, svURL, svEncoding, options = 0)
         real_doc = htmlParseFile((const char *)filename, encoding);
 #endif
         if ( real_doc != NULL ) {
+            LibXML_fixup_html_encoding(real_doc);
 
             /* This HTML file parser doesn't use a ctxt; there is no "well-formed"
              * distinction, and if it manages to parse the HTML, it returns non-null. */
@@ -2384,6 +2447,7 @@ _parse_html_fh(self, fh, svURL, svEncoding, options = 0)
         }
 #endif /* LIBXML_VERSION >= 20627 */
         if ( real_doc != NULL ) {
+            LibXML_fixup_html_encoding(real_doc);
             if (real_doc->URL) xmlFree((xmlChar*) real_doc->URL);
 	    if (URL) {
                 real_doc->URL = xmlStrdup((const xmlChar*) URL);
