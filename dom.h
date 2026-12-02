@@ -149,9 +149,6 @@ domAddNodeToList( xmlNodePtr cur, xmlNodePtr prev, xmlNodePtr next );
 xmlChar *
 domName( xmlNodePtr node );
 
-void
-domSetName( xmlNodePtr node, xmlChar* name );
-
 xmlNodePtr
 domAppendChild( xmlNodePtr self,
                 xmlNodePtr newChild );
@@ -178,9 +175,6 @@ domGetNodeValue( xmlNodePtr self );
 
 void
 domSetNodeValue( xmlNodePtr self, xmlChar* value );
-
-xmlNodePtr
-domReplaceNode( xmlNodePtr old, xmlNodePtr new );
 
 /**
  * part B:
@@ -215,20 +209,8 @@ domImportNode( xmlDocPtr document, xmlNodePtr node, int move, int reconcileNS );
  * class Element
  **/
 
-xmlNodeSetPtr
-domGetElementsByTagName( xmlNodePtr self, xmlChar* name );
-
-xmlNodeSetPtr
-domGetElementsByTagNameNS( xmlNodePtr self, xmlChar* nsURI, xmlChar* name );
-
-xmlNsPtr
-domNewNs ( xmlNodePtr elem , xmlChar *prefix, xmlChar *href );
-
 xmlAttrPtr
 domGetAttrNode(xmlNodePtr node, const xmlChar *qname);
-
-xmlAttrPtr
-domSetAttributeNode( xmlNodePtr node , xmlAttrPtr attr );
 
 int
 domNodeNormalize( xmlNodePtr node );

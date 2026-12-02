@@ -890,62 +890,6 @@ domInsertAfter( xmlNodePtr self,
     return domInsertBefore( self, newChild, refChild->next );
 }
 
-xmlNodePtr
-domReplaceNode( xmlNodePtr oldNode, xmlNodePtr newNode ) {
-    xmlNodePtr prev = NULL, next = NULL, par = NULL, fragment = NULL;
-
-    if ( oldNode == NULL
-         || newNode == NULL ) {
-        /* NOT_FOUND_ERROR */
-        return NULL;
-    }
-
-    if ( oldNode->type == XML_ATTRIBUTE_NODE
-         || newNode->type == XML_ATTRIBUTE_NODE
-         || newNode->type == XML_DOCUMENT_NODE
-         || domIsParent( newNode, oldNode ) ) {
-        /* HIERARCHY_REQUEST_ERR
-         * wrong node type
-         * new node is parent of itself
-         */
-        croak("replaceNode: HIERARCHY_REQUEST_ERR\n");
-        return NULL;
-    }
-
-    par  = oldNode->parent;
-    prev = oldNode->prev;
-    next = oldNode->next;
-
-    if ( oldNode->_private == NULL ) {
-        xmlUnlinkNode( oldNode );
-    }
-    else {
-        domUnlinkNode( oldNode );
-    }
-
-    if ( newNode->type == XML_DOCUMENT_FRAG_NODE ) {
-        fragment = newNode->children;
-    }
-    if( prev == NULL && next == NULL ) {
-        /* oldNode was the only child */
-        domAppendChild( par , newNode );
-    }
-    else {
-        domAddNodeToList( newNode, prev,  next );
-    }
-
-    if ( fragment ) {
-        while ( fragment && fragment != next ) {
-            domReconcileNs(fragment);
-            fragment = fragment->next;
-        }
-    } else if ( newNode->type != XML_ENTITY_REF_NODE ) {
-                domReconcileNs(newNode);
-    }
-
-    return oldNode;
-}
-
 xmlChar*
 domGetNodeValue( xmlNodePtr n ) {
     xmlChar * retval = NULL;
@@ -1026,78 +970,6 @@ domSetNodeValue( xmlNodePtr n , xmlChar* val ){
 }
 
 
-xmlNodeSetPtr
-domGetElementsByTagName( xmlNodePtr n, xmlChar* name ){
-    xmlNodeSetPtr rv = NULL;
-    xmlNodePtr cld = NULL;
-
-    if ( n != NULL && name != NULL ) {
-        cld = n->children;
-        while ( cld != NULL ) {
-            if ( xmlStrcmp( name, cld->name ) == 0 ){
-                if ( rv == NULL ) {
-                    rv = xmlXPathNodeSetCreate( cld ) ;
-                }
-                else {
-                    xmlXPathNodeSetAdd( rv, cld );
-                }
-            }
-            cld = cld->next;
-        }
-    }
-
-    return rv;
-}
-
-
-xmlNodeSetPtr
-domGetElementsByTagNameNS( xmlNodePtr n, xmlChar* nsURI, xmlChar* name ){
-    xmlNodeSetPtr rv = NULL;
-
-    if ( nsURI == NULL ) {
-        return domGetElementsByTagName( n, name );
-    }
-
-    if ( n != NULL && name != NULL  ) {
-        xmlNodePtr cld = n->children;
-        while ( cld != NULL ) {
-            if ( xmlStrcmp( name, cld->name ) == 0
-                 && cld->ns != NULL
-                 && xmlStrcmp( nsURI, cld->ns->href ) == 0  ){
-                if ( rv == NULL ) {
-                    rv = xmlXPathNodeSetCreate( cld ) ;
-                }
-                else {
-                    xmlXPathNodeSetAdd( rv, cld );
-                }
-            }
-            cld = cld->next;
-        }
-    }
-
-    return rv;
-}
-
-xmlNsPtr
-domNewNs ( xmlNodePtr elem , xmlChar *prefix, xmlChar *href ) {
-    xmlNsPtr ns = NULL;
-
-    if (elem != NULL) {
-        ns = xmlSearchNs( elem->doc, elem, prefix );
-    }
-    /* prefix is not in use */
-    if (ns == NULL) {
-        ns = xmlNewNs( elem , href , prefix );
-    } else {
-        /* prefix is in use; if it has same URI, let it go, otherwise it's
-           an error */
-        if (!xmlStrEqual(href, ns->href)) {
-            ns = NULL;
-        }
-    }
-    return ns;
-}
-
 xmlAttrPtr
 domGetAttrNode(xmlNodePtr node, const xmlChar *qname) {
     xmlChar * prefix    = NULL;
@@ -1130,39 +1002,6 @@ domGetAttrNode(xmlNodePtr node, const xmlChar *qname) {
     else {
       return ret;
     }
-}
-
-xmlAttrPtr
-domSetAttributeNode( xmlNodePtr node, xmlAttrPtr attr ) {
-    if ( node == NULL || attr == NULL ) {
-        return attr;
-    }
-    if ( attr != NULL && attr->type != XML_ATTRIBUTE_NODE )
-        return NULL;
-    if ( node == attr->parent ) {
-        return attr; /* attribute is already part of the node */
-    }
-    if ( attr->doc != node->doc ){
-        attr = (xmlAttrPtr) domImportNode( node->doc, (xmlNodePtr) attr, 1, 1 );
-    }
-    else {
-        xmlUnlinkNode( (xmlNodePtr) attr );
-    }
-
-    /* stolen from libxml2 */
-    if ( attr != NULL ) {
-        if (node->properties == NULL) {
-            node->properties = attr;
-        } else {
-            xmlAttrPtr prev = node->properties;
-
-            while (prev->next != NULL) prev = prev->next;
-            prev->next = attr;
-            attr->prev = prev;
-        }
-    }
-
-    return attr;
 }
 
 void
