@@ -417,7 +417,14 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+      - name: Cache compiled libxml2
+        id: libxml2-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.LIBXML2_INSTALL_DIR }}
+          key: libxml2-v1-${{ matrix.libxml2-version }}-${{ runner.os }}
       - name: install libxml2
+        if: steps.libxml2-cache.outputs.cache-hit != 'true'
         run: |
           curl -L https://download.gnome.org/sources/libxml2/${LIBXML2_VERSION%.*}/libxml2-$LIBXML2_VERSION.tar.xz |tar xJf -
           cd libxml2-$LIBXML2_VERSION
@@ -438,7 +445,7 @@ jobs:
 
   pod-drift:
     name: "POD drift check"
-    needs: [author-testing, coverage, asan, downstream, linux, BSDs, fedora, macOS, windows]
+    needs: [author-testing]
     runs-on: ubuntu-latest
 
     env:
