@@ -1697,6 +1697,25 @@ LIBXML_RUNTIME_VERSION()
     OUTPUT:
         RETVAL
 
+int
+isValidName(...)
+    PREINIT:
+        xmlChar * name = NULL;
+        SV * name_sv;
+    CODE:
+        if (items == 0)
+            croak("Usage: XML::LibXML::isValidName($name)");
+        name_sv = ST(items - 1);
+        name = Sv2C(name_sv, NULL);
+        if (name == NULL || *name == 0)
+            RETVAL = 0;
+        else
+            RETVAL = xmlValidateName(name, 0) == 0;
+        if (name != NULL)
+            xmlFree(name);
+    OUTPUT:
+        RETVAL
+
 void
 END()
     CODE:
