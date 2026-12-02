@@ -160,17 +160,25 @@ our %_preserve_flag;
     if ($args{RelaxNG}) {
       if (ref($args{RelaxNG})) {
 	$rng_pool{$self} = \$args{RelaxNG};
-	$self->_setRelaxNG($args{RelaxNG});
+	if ($self->_setRelaxNG($args{RelaxNG}) == -1) {
+	  croak("failed to set RelaxNG schema for reader");
+	}
       } else {
-	$self->_setRelaxNGFile($args{RelaxNG});
+	if ($self->_setRelaxNGFile($args{RelaxNG}) == -1) {
+	  croak("failed to set RelaxNG schema file '$args{RelaxNG}' for reader");
+	}
       }
     }
     if ($args{Schema}) {
       if (ref($args{Schema})) {
 	$xsd_pool{$self} = \$args{Schema};
-	$self->_setXSD($args{Schema});
+	if ($self->_setXSD($args{Schema}) == -1) {
+	  croak("failed to set XML Schema for reader");
+	}
       } else {
-	$self->_setXSDFile($args{Schema});
+	if ($self->_setXSDFile($args{Schema}) == -1) {
+	  croak("failed to set XML Schema file '$args{Schema}' for reader");
+	}
       }
     }
     return $self;
