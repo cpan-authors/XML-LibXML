@@ -25,6 +25,7 @@ XML::LibXML::Error - Structured Errors
   $filename = $@->file();
   $line = $@->line();
   $nodename = $@->nodename();
+  $xpath = $@->nodepath();
   $error_str1 = $@->str1();
   $error_str2 = $@->str2();
   $error_str3 = $@->str3();
@@ -49,8 +50,9 @@ containing the individual fields of the structured error information as hash
 key-value pairs. Individual items (fields) of a structured error can either be
 obtained directly as $@->{field}, or using autoloaded methods such as
 $@->field() (where field is the field name). XML::LibXML::Error objects have
-the following fields: domain, code, level, file, line, nodename, message, str1,
-str2, str3, num1, num2, and _prev (some of them may be undefined).
+the following fields: domain, code, level, file, line, nodename, nodepath,
+message, str1, str2, str3, num1, num2, and _prev (some of them may be
+undefined).
 
 =over 4
 
@@ -166,11 +168,17 @@ The line number, if available.
 
   $nodename = $@->nodename();
 
-Name of the node where error occurred, if available. When this field is
-non-empty, libxml2 actually returned a physical pointer to the specified node.
-Due to memory management issues, it is very difficult to implement a way to
-expose the pointer to the Perl level as a XML::LibXML::Node. For this reason,
-XML::LibXML::Error currently only exposes the name the node.
+Name of the node where the error occurred, if available. This is typically an
+element or attribute name from the document being validated. Returns C<<<<<< undef >>>>>> when the error has no associated node (e.g. parser errors).
+
+
+=item nodepath
+
+  $xpath = $@->nodepath();
+
+XPath location path to the node where the error occurred, if available. For
+example, C<<<<<< /root/level1/item[2] >>>>>> pinpoints the second C<<<<<< E<lt>itemE<gt> >>>>>> element. Returns C<<<<<< undef >>>>>> when the error has no associated node. This is computed at error-report time
+via libxml2's C<<<<<< xmlGetNodePath() >>>>>>.
 
 
 =item str1
