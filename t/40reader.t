@@ -13,7 +13,7 @@ BEGIN{
      plan skip_all => "Reader not supported in this libxml2 build";
      exit;
   } else {
-     plan tests => 102;
+     plan tests => 104;
   }
 
   use_ok('XML::LibXML::Reader');
@@ -348,5 +348,23 @@ EOF
     }
     ok($matches,'/root/AA/inner,/root/BB/CC,/root/*,');
   }
+}
+
+# GH #46: nextPatternMatch must die on parse error, not just warn to STDERR
+{
+  my $bad_xml = '<root><x>foo</u><x>bar</x></root>';
+  my $pattern = XML::LibXML::Pattern->new('/root/x');
+  my $reader = XML::LibXML::Reader->new(
+    string => $bad_xml,
+    URI => 'nextPatternMatch-error.xml',
+  );
+  my $died = 0;
+  eval {
+    while ($reader->nextPatternMatch($pattern) == 1) { 1 }
+    $reader->finish;
+  };
+  $died = 1 if $@;
+  ok($died, 'nextPatternMatch dies on malformed XML (GH #46)');
+  like($@, qr/mismatch/i, 'nextPatternMatch error message mentions tag mismatch');
 }
 
