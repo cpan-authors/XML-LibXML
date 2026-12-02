@@ -6056,16 +6056,21 @@ _setNamespace(self, namespaceURI, namespacePrefix = &PL_sv_undef, flag = 1 )
         }
         if ( nsPrefix == NULL && nsURI == NULL ) {
             /* special case: empty namespace */
-            if ( (ns = xmlSearchNs(node->doc, node, NULL)) &&
-                 ( ns->href && xmlStrlen( ns->href ) != 0 ) ) {
-                /* won't take it */
-                RETVAL = 0;
+            ns = xmlSearchNs(node->doc, node, NULL);
+            if ( ns && ns->href && xmlStrlen( ns->href ) != 0 ) {
+                /* ancestor has a default namespace — undeclare it
+                   with xmlns="" (GH #67) */
+                ns = xmlNewNs(node, BAD_CAST "", NULL);
+                RETVAL = (ns != NULL);
             } else if ( flag ) {
-                /* no namespace */
+                /* no ancestor default namespace, clear the node's ns */
                 xmlSetNs(node, NULL);
+                ns = NULL;
                 RETVAL = 1;
             } else {
-                RETVAL = 0;
+                /* flag=0: just add an xmlns="" declaration */
+                ns = xmlNewNs(node, BAD_CAST "", NULL);
+                RETVAL = (ns != NULL);
             }
         }
         else if ( flag && (ns = xmlSearchNs(node->doc, node, nsPrefix)) ) {
