@@ -6179,6 +6179,7 @@ setNamespaceDeclPrefix( self, svprefix, newPrefix )
 	          xmlStrcmp( ns->prefix, prefix ) == 0 ) {
 	        if ( ns->href == NULL && nsPrefix != NULL ) {
 	          /* xmlns:foo="" - no go */
+	          xmlFree(nsPrefix);
 	          if ( prefix != NULL) xmlFree(prefix);
 	          croak("setNamespaceDeclPrefix: cannot set non-empty prefix for empty namespace");
 	        }
@@ -7240,9 +7241,12 @@ new( CLASS, pname, pvalue )
         name  = Sv2C(pname,NULL);
         value = Sv2C(pvalue,NULL);
         if ( name == NULL ) {
+            xmlFree(value);
             XSRETURN_UNDEF;
         }
         attr =  (xmlNodePtr)xmlNewProp( NULL, name, value );
+        xmlFree(name);
+        xmlFree(value);
         attr->doc = NULL;
         RETVAL = PmmNodeToSv(attr,NULL);
     OUTPUT:
@@ -7360,6 +7364,7 @@ _setNamespace(self, namespaceURI, namespacePrefix = &PL_sv_undef )
         xmlNsPtr ns = NULL;
     INIT:
         if ( node == NULL ) {
+            xmlFree(nsURI);
             croak( "lost node" );
         }
     CODE:
@@ -7368,6 +7373,7 @@ _setNamespace(self, namespaceURI, namespacePrefix = &PL_sv_undef )
             RETVAL = 1;
         }
         if ( !node->parent ) {
+            xmlFree(nsURI);
             XSRETURN_UNDEF;
         }
         nsPrefix = nodeSv2C(namespacePrefix, (xmlNodePtr)node);
