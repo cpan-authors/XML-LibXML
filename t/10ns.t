@@ -4,7 +4,7 @@ use strict;
 use warnings;
 
 # Should be 137.
-use Test::More tests => 166;
+use Test::More tests => 176;
 
 use XML::LibXML;
 use XML::LibXML::Common qw(:libxml);
@@ -794,4 +794,59 @@ print "# 20. repeated importNode of a namespaced attribute can be attached\n";
     is($d2->documentElement->toString,
        '<x><y xmlns:p="urn:p" p:a="1"/><z xmlns:p="urn:p" p:a="1"/></x>',
        'imported attributes serialize with namespace declarations');
+}
+
+print "# 21. setNamespace with empty URI creates xmlns=\"\" (GH #67)\n";
+{
+    my $doc = XML::LibXML->load_xml(string =>
+        '<root xmlns="http://example.com"><child><grandchild/></child></root>');
+    my $child = $doc->documentElement->firstChild;
+
+    # TEST
+    ok($child->setNamespace("", "", 1),
+       'setNamespace("","",1) succeeds');
+    # TEST
+    is($child->namespaceURI, '',
+       'element has empty namespace URI (xmlns="")');
+    # TEST
+    like($doc->documentElement->toString,
+        qr/xmlns=""/,
+        'xmlns="" declaration appears in serialization');
+
+    my $doc2 = XML::LibXML->load_xml(string =>
+        '<root xmlns="http://example.com"><child/></root>');
+    my $child2 = $doc2->documentElement->firstChild;
+
+    # TEST
+    ok($child2->setNamespace("", "", 0),
+       'setNamespace("","",0) succeeds (declare only)');
+    # TEST
+    like($doc2->documentElement->toString,
+        qr/xmlns=""/,
+        'xmlns="" declaration added with flag=0');
+    # TEST
+    is($child2->namespaceURI, 'http://example.com',
+       'element stays in original namespace with flag=0');
+
+    my $doc3 = XML::LibXML->load_xml(string => '<root><child/></root>');
+    my $child3 = $doc3->documentElement->firstChild;
+
+    # TEST
+    ok($child3->setNamespace("", "", 0),
+       'setNamespace("","",0) succeeds even without ancestor default ns');
+    # TEST
+    like($doc3->documentElement->toString,
+        qr/xmlns=""/,
+        'xmlns="" added when no ancestor default ns exists');
+
+    my $doc4 = XML::LibXML->load_xml(string =>
+        '<root xmlns="http://example.com"><child/></root>');
+    my $child4 = $doc4->documentElement->firstChild;
+
+    # TEST
+    ok($child4->setNamespace("", "", 1),
+       'child undeclares inherited default namespace');
+    # TEST
+    is($child4->namespaceURI, '',
+       'child has empty namespace URI after undeclaring');
 }
