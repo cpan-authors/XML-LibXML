@@ -9443,7 +9443,9 @@ _preservePattern(reader,pattern,ns_map=NULL)
         xmlChar** namespaces = NULL;
 	SV** aux;
         int last,i;
+	PREINIT_SAVED_ERROR
     CODE:
+	INIT_ERROR_HANDLER;
         if (ns_map) {
           last = av_len(ns_map);
           New(0,namespaces, last+2, xmlChar*);
@@ -9456,6 +9458,8 @@ _preservePattern(reader,pattern,ns_map=NULL)
 	RETVAL = xmlTextReaderPreservePattern(reader,(const xmlChar*) pattern,
 					      (const xmlChar**)namespaces);
         Safefree(namespaces);
+	CLEANUP_ERROR_HANDLER;
+	REPORT_ERROR(0);
     OUTPUT:
         RETVAL
 
@@ -9516,8 +9520,13 @@ int
 _setRelaxNGFile(reader,rng)
 	xmlTextReaderPtr reader
 	char* rng
+    PREINIT:
+	PREINIT_SAVED_ERROR
     CODE:
+	INIT_ERROR_HANDLER;
 	RETVAL = xmlTextReaderRelaxNGValidate(reader,rng);
+	CLEANUP_ERROR_HANDLER;
+	REPORT_ERROR(0);
     OUTPUT:
 	RETVAL
 
@@ -9525,8 +9534,13 @@ int
 _setRelaxNG(reader,rng_doc)
 	xmlTextReaderPtr reader
 	xmlRelaxNGPtr rng_doc
+    PREINIT:
+	PREINIT_SAVED_ERROR
     CODE:
+	INIT_ERROR_HANDLER;
 	RETVAL = xmlTextReaderRelaxNGSetSchema(reader,rng_doc);
+	CLEANUP_ERROR_HANDLER;
+	REPORT_ERROR(0);
     OUTPUT:
 	RETVAL
 
@@ -9534,8 +9548,13 @@ int
 _setXSDFile(reader,xsd)
 	xmlTextReaderPtr reader
 	char* xsd
+    PREINIT:
+	PREINIT_SAVED_ERROR
     CODE:
+	INIT_ERROR_HANDLER;
 	RETVAL = xmlTextReaderSchemaValidate(reader,xsd);
+	CLEANUP_ERROR_HANDLER;
+	REPORT_ERROR(0);
     OUTPUT:
 	RETVAL
 
@@ -9543,8 +9562,13 @@ int
 _setXSD(reader,xsd_doc)
 	xmlTextReaderPtr reader
 	xmlSchemaPtr xsd_doc
+    PREINIT:
+	PREINIT_SAVED_ERROR
     CODE:
-	RETVAL =  xmlTextReaderSetSchema(reader,xsd_doc);
+	INIT_ERROR_HANDLER;
+	RETVAL = xmlTextReaderSetSchema(reader,xsd_doc);
+	CLEANUP_ERROR_HANDLER;
+	REPORT_ERROR(0);
     OUTPUT:
 	RETVAL
 
