@@ -9737,6 +9737,41 @@ context_and_column( self )
         PUSHs(sv_2mortal(C2Sv(content, NULL)));
         PUSHs(sv_2mortal(newSViv(col)));
 
+char *
+nodename( self )
+        xmlErrorPtr self
+    PREINIT:
+        xmlNodePtr node;
+    CODE:
+        node = (xmlNodePtr)self->node;
+        if (node != NULL) {
+            RETVAL = (char*)node->name;
+        } else {
+            RETVAL = NULL;
+        }
+    OUTPUT:
+        RETVAL
+
+SV *
+nodepath( self )
+        xmlErrorPtr self
+    PREINIT:
+        xmlNodePtr node;
+        xmlChar * path = NULL;
+    CODE:
+        node = (xmlNodePtr)self->node;
+        if (node != NULL) {
+            path = xmlGetNodePath(node);
+        }
+        if (path != NULL) {
+            RETVAL = C2Sv(path, NULL);
+            xmlFree(path);
+        } else {
+            RETVAL = &PL_sv_undef;
+        }
+    OUTPUT:
+        RETVAL
+
 #endif /* WITH_SERRORS */
 
 

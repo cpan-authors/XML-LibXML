@@ -75,8 +75,8 @@ our @error_domains = ("", "parser", "tree", "namespace", "validity",
 
 my $MAX_ERROR_PREV_DEPTH = 100;
 
-for my $field (qw<code _prev level file line nodename message column context
-                  str1 str2 str3 num1 num2 __prev_depth>) {
+for my $field (qw<code _prev level file line nodename nodepath message column
+                  context str1 str2 str3 num1 num2 __prev_depth>) {
     my $method = sub { $_[0]{$field} };
     no strict 'refs';
     *$field = $method;
@@ -101,6 +101,8 @@ for my $field (qw<code _prev level file line nodename message column context
         str3    => $xE->str3(),
         num1    => $xE->num1(),
         num2    => $xE->num2(),
+        nodename => $xE->nodename(),
+        nodepath => $xE->nodepath(),
         __prev_depth => 0,
         (defined($context) ?
            (

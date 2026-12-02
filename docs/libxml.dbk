@@ -7486,8 +7486,9 @@ my $node_with_index_2 = $map->item(2);
 	obtained directly as $@-&#62;{field}, or using autoloaded
 	methods such as $@-&#62;field() (where field is the field
 	name). XML::LibXML::Error objects have the following fields:
-	domain, code, level, file, line, nodename, message, str1, str2,
-	str3, num1, num2, and _prev (some of them may be undefined).
+	domain, code, level, file, line, nodename, nodepath, message,
+	str1, str2, str3, num1, num2, and _prev (some of them may be
+	undefined).
       </para>
       <variablelist>
 	<varlistentry>
@@ -7630,13 +7631,26 @@ my $node_with_index_2 = $map->item(2);
 	    <funcsynopsis>
 	      <funcsynopsisinfo>$nodename = $@->nodename();</funcsynopsisinfo>
 	    </funcsynopsis>
-	    <para>Name of the node where error occurred, if available.
-	      When this field is non-empty, libxml2 actually returned a
-	      physical pointer to the specified node. Due to memory
-	      management issues, it is very difficult to implement a
-	      way to expose the pointer to the Perl level as a
-	      XML::LibXML::Node. For this reason, XML::LibXML::Error
-	      currently only exposes the name the node.
+	    <para>Name of the node where the error occurred, if available.
+	      This is typically an element or attribute name from the
+	      document being validated.  Returns <function>undef</function>
+	      when the error has no associated node (e.g. parser errors).
+	    </para>
+	  </listitem>
+	</varlistentry>
+	<varlistentry>
+	  <term>nodepath</term>
+	  <listitem>
+	    <funcsynopsis>
+	      <funcsynopsisinfo>$xpath = $@->nodepath();</funcsynopsisinfo>
+	    </funcsynopsis>
+	    <para>XPath location path to the node where the error occurred,
+	      if available.  For example,
+	      <function>/root/level1/item[2]</function> pinpoints the
+	      second <function>&lt;item&gt;</function> element.
+	      Returns <function>undef</function> when the error has no
+	      associated node.  This is computed at error-report time via
+	      libxml2's <function>xmlGetNodePath()</function>.
 	    </para>
 	  </listitem>
 	</varlistentry>
