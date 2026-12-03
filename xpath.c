@@ -172,10 +172,6 @@ domXPathCompFind( xmlNodePtr refNode, xmlXPathCompExprPtr comp, int to_bool ) {
         xmlDocPtr tdoc = NULL;
         xmlNodePtr froot = refNode;
 
-        if ( comp == NULL ) {
-            return NULL;
-        }
-
         if ( refNode->doc == NULL ) {
             /* if one XPaths a node from a fragment, libxml2 will
                refuse the lookup. this is not very useful for XML
@@ -183,6 +179,9 @@ domXPathCompFind( xmlNodePtr refNode, xmlXPathCompExprPtr comp, int to_bool ) {
                to make libxml2 do it's job correctly.
              */
             tdoc = xmlNewDoc( NULL );
+            if ( tdoc == NULL ) {
+                return NULL;
+            }
 
             /* find refnode's root node */
             while ( froot != NULL ) {
@@ -192,13 +191,23 @@ domXPathCompFind( xmlNodePtr refNode, xmlXPathCompExprPtr comp, int to_bool ) {
                 froot = froot->parent;
             }
             xmlAddChild((xmlNodePtr)tdoc, froot);
-            xmlSetTreeDoc(froot, tdoc); /* probably no need to clean psvi */
+            xmlSetTreeDoc(froot, tdoc);
 	    froot->doc = tdoc;
-            /* refNode->doc = tdoc; */
         }
 
         /* prepare the xpath context */
         ctxt = xmlXPathNewContext( refNode->doc );
+        if ( ctxt == NULL ) {
+            if ( tdoc != NULL ) {
+                xmlSetTreeDoc(froot, NULL);
+                froot->doc = NULL;
+                froot->parent = NULL;
+                tdoc->children = NULL;
+                tdoc->last     = NULL;
+                xmlFreeDoc( tdoc );
+            }
+            return NULL;
+        }
         ctxt->node = refNode;
         /* get the namespace information */
         if (refNode->type == XML_DOCUMENT_NODE) {
@@ -255,7 +264,6 @@ domXPathCompFind( xmlNodePtr refNode, xmlXPathCompExprPtr comp, int to_bool ) {
     return res;
 }
 
-/* this function is not actually used: */
 xmlNodeSetPtr
 domXPathSelect( xmlNodePtr refNode, xmlChar * path ) {
     xmlNodeSetPtr rv = NULL;
@@ -278,7 +286,6 @@ domXPathSelect( xmlNodePtr refNode, xmlChar * path ) {
     return rv;
 }
 
-/* this function is not actually used: */
 xmlNodeSetPtr
 domXPathCompSelect( xmlNodePtr refNode, xmlXPathCompExprPtr comp ) {
     xmlNodeSetPtr rv = NULL;
@@ -338,6 +345,9 @@ domXPathCompFindCtxt( xmlXPathContextPtr ctxt, xmlXPathCompExprPtr comp, int to_
              */
 
             tdoc = xmlNewDoc( NULL );
+            if ( tdoc == NULL ) {
+                return NULL;
+            }
 
             /* find refnode's root node */
             while ( froot != NULL ) {
