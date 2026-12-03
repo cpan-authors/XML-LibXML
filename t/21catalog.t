@@ -2,7 +2,8 @@
 use strict;
 use warnings;
 
-use Test::More tests => 1;
+use Test::More tests => 2;
+use Config;
 
 use XML::LibXML;
 
@@ -28,3 +29,20 @@ EOF
 
 # TEST
 ok($doc, 'Doc was parsed with catalog');
+
+# GH #189: XML_DEBUG_CATALOG must not cause a fatal error.
+# The env var activates libxml2 catalog debug output that is sent
+# through the generic error channel.  It must not abort parsing.
+{
+    my $perl = $Config{perlpath};
+    local $ENV{XML_DEBUG_CATALOG} = 1;
+    my $exit = system(
+        { $perl } $perl,
+        '-Iblib/lib', '-Iblib/arch',
+        '-MXML::LibXML',
+        '-e',
+        'XML::LibXML->new(catalog => "example/catalog.xml")->parse_string(q{<!DOCTYPE article PUBLIC "-//Perl//XML LibXML V4.1.2//EN" "http://axkit.org/xml-libxml/test.dtd"><article><pubData>X</pubData><pubArticleID>1</pubArticleID><pubDate>2001-01-01</pubDate><pubName>T</pubName><section>S</section><lead>L</lead><rest>R</rest></article>}) or die "parse failed"',
+    );
+    # TEST
+    is($exit, 0, 'XML_DEBUG_CATALOG does not cause fatal error (GH #189)');
+}
