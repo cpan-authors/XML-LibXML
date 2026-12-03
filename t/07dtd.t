@@ -142,6 +142,7 @@ my $htmlSystem = "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd";
 
 {
     my $parser = XML::LibXML->new();
+    $parser->load_ext_dtd(1);
     $parser->validation(1);
     $parser->keep_blanks(1);
     my $doc=$parser->parse_string(<<'EOF');
