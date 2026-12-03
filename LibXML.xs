@@ -2514,20 +2514,25 @@ _parse_xml_chunk(self, svchunk, enc = &PL_sv_undef)
 
                 /* step 1: create the fragment */
                 fragment = xmlNewDocFragment( NULL );
-                RETVAL = LibXML_NodeToSv(real_obj, fragment);
-
-                /* step 2: set the node list to the fragment */
-                fragment->children = rv;
-                rv_end = rv;
-                while ( rv_end->next != NULL ) {
-                    rv_end->parent = fragment;
-                    rv_end = rv_end->next;
+                if ( fragment == NULL ) {
+                    xmlFreeNodeList( rv );
                 }
-                /* the following line is important, otherwise we'll have
-                   occasional segmentation faults
-                 */
-                rv_end->parent = fragment;
-                fragment->last = rv_end;
+                else {
+                    RETVAL = LibXML_NodeToSv(real_obj, fragment);
+
+                    /* step 2: set the node list to the fragment */
+                    fragment->children = rv;
+                    rv_end = rv;
+                    while ( rv_end->next != NULL ) {
+                        rv_end->parent = fragment;
+                        rv_end = rv_end->next;
+                    }
+                    /* the following line is important, otherwise we'll have
+                       occasional segmentation faults
+                     */
+                    rv_end->parent = fragment;
+                    fragment->last = rv_end;
+                }
             }
 
             /* free the chunk we created */
@@ -3383,8 +3388,14 @@ createDTD( self, Pname, extID, sysID )
 SV*
 createDocumentFragment( self )
         xmlDocPtr self
+    PREINIT:
+        xmlNodePtr fragment;
     CODE:
-        RETVAL = PmmNodeToSv(xmlNewDocFragment(self), PmmPROXYNODE(self));
+        fragment = xmlNewDocFragment(self);
+        if ( fragment == NULL ) {
+            XSRETURN_UNDEF;
+        }
+        RETVAL = PmmNodeToSv(fragment, PmmPROXYNODE(self));
     OUTPUT:
         RETVAL
 
@@ -6015,8 +6026,11 @@ new(CLASS, name )
         xmlNodePtr newNode;
         ProxyNodePtr docfrag = NULL;
     CODE:
-        docfrag = PmmNewFragment(NULL);
         newNode = xmlNewNode( NULL, (const xmlChar*)name );
+        if ( newNode == NULL ) {
+            XSRETURN_UNDEF;
+        }
+        docfrag = PmmNewFragment(NULL);
         newNode->doc = NULL;
         xmlAddChild(PmmNODE(docfrag), newNode);
         RETVAL = PmmNodeToSv(newNode, docfrag );
@@ -7222,6 +7236,9 @@ new( CLASS )
         xmlNodePtr real_doc=NULL;
     CODE:
         real_doc = xmlNewDocFragment( NULL );
+        if ( real_doc == NULL ) {
+            XSRETURN_UNDEF;
+        }
         RETVAL = PmmNodeToSv( real_doc, NULL );
     OUTPUT:
         RETVAL

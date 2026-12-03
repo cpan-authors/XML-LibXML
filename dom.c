@@ -977,21 +977,22 @@ domGetNodeValue( xmlNodePtr n ) {
                 /* ok then toString in this case ... */
                 while (cnode) {
                     xmlBufferPtr buffer = xmlBufferCreate();
-                    xmlChar *content;
-                    /* buffer = xmlBufferCreate(); */
-                    xmlNodeDump( buffer, n->doc, cnode, 0, 0 );
-                    content = xmlBufferDetach(buffer);
-                    if ( content != NULL ) {
-                        xs_warn( "add item" );
-                        if ( retval != NULL ) {
-                            retval = xmlStrcat( retval, content );
-                            xmlFree(content);
+                    if ( buffer != NULL ) {
+                        xmlChar *content;
+                        xmlNodeDump( buffer, n->doc, cnode, 0, 0 );
+                        content = xmlBufferDetach(buffer);
+                        if ( content != NULL ) {
+                            xs_warn( "add item" );
+                            if ( retval != NULL ) {
+                                retval = xmlStrcat( retval, content );
+                                xmlFree(content);
+                            }
+                            else {
+                                retval = content;
+                            }
                         }
-                        else {
-                            retval = content;
-                        }
+                        xmlBufferFree( buffer );
                     }
-                    xmlBufferFree( buffer );
                     cnode = cnode->next;
                 }
             }
@@ -1014,11 +1015,14 @@ domSetNodeValue( xmlNodePtr n , xmlChar* val ){
         if ( n->children != NULL ) {
             n->last = NULL;
             xmlFreeNodeList( n->children );
+            n->children = NULL;
         }
         n->children = xmlNewText( val );
-        n->children->parent = n;
-        n->children->doc = n->doc;
-        n->last = n->children;
+        if ( n->children != NULL ) {
+            n->children->parent = n;
+            n->children->doc = n->doc;
+            n->last = n->children;
+        }
     }
     else {
         xmlNodeSetContent( n, val );
