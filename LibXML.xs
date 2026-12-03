@@ -133,6 +133,13 @@ typedef enum {
 }
 #endif
 
+#define MY_CXT_KEY "XML::LibXML::_guts" XS_VERSION
+
+typedef struct {
+    SV *pending_exception;
+} my_cxt_t;
+
+START_MY_CXT
 
 #define TEST_PERL_FLAG(flag) \
     SvTRUE(get_sv(flag, FALSE)) ? 1 : 0
@@ -158,14 +165,13 @@ SV *EXTERNAL_ENTITY_LOADER_FUNC = (SV *)NULL;
 
 SV* PROXY_NODE_REGISTRY_MUTEX = NULL;
 
-SV *LibXML_pending_exception = NULL;
-
 void
 LibXML_defer_exception(void)
 {
     dTHX;
-    if (LibXML_pending_exception == NULL) {
-        LibXML_pending_exception = newSVsv(ERRSV);
+    dMY_CXT;
+    if (MY_CXT.pending_exception == NULL) {
+        MY_CXT.pending_exception = newSVsv(ERRSV);
     }
 }
 
@@ -173,8 +179,9 @@ void
 LibXML_defer_error(const char *msg)
 {
     dTHX;
-    if (LibXML_pending_exception == NULL) {
-        LibXML_pending_exception = newSVpv(msg, 0);
+    dMY_CXT;
+    if (MY_CXT.pending_exception == NULL) {
+        MY_CXT.pending_exception = newSVpv(msg, 0);
     }
 }
 
@@ -182,9 +189,10 @@ void
 LibXML_rethrow_deferred(void)
 {
     dTHX;
-    if (LibXML_pending_exception != NULL) {
-        SV *err = LibXML_pending_exception;
-        LibXML_pending_exception = NULL;
+    dMY_CXT;
+    if (MY_CXT.pending_exception != NULL) {
+        SV *err = MY_CXT.pending_exception;
+        MY_CXT.pending_exception = NULL;
         sv_setsv(ERRSV, err);
         SvREFCNT_dec(err);
         croak_obj;
@@ -1685,6 +1693,10 @@ BOOT:
     /* The ++ is a bit hacky, but boot_blahblah_Devel, being an
      * XSUB body, will try to pop once more the mark we have just
      * (implicitly) popped, this boot sector also being an XSUB body */
+    {
+        MY_CXT_INIT;
+        MY_CXT.pending_exception = NULL;
+    }
     PL_markstack_ptr++;
     boot_XML__LibXML__Devel(aTHX_ cv);
     LIBXML_TEST_VERSION
@@ -1702,6 +1714,10 @@ BOOT:
 void
 _CLONE( class )
     CODE:
+    {
+        MY_CXT_CLONE;
+        MY_CXT.pending_exception = NULL;
+    }
 #ifdef XML_LIBXML_THREADS
      if( PmmUSEREGISTRY )
        PmmCloneProxyNodes();
