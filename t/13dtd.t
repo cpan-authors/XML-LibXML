@@ -2,7 +2,7 @@
 use strict;
 use warnings;
 
-use Test::More tests => 18;
+use Test::More tests => 22;
 
 use lib './t/lib';
 use TestHelpers qw(slurp);
@@ -118,4 +118,46 @@ eval {
     my $dtd = XML::LibXML::Dtd->new('', 'example/test.dtd');
     # TEST
     ok ($dtd, "XML::LibXML::Dtd->new working correctly");
+}
+
+# GH #71: validation(1) without load_ext_dtd should warn
+{
+    my $parser = XML::LibXML->new();
+    $parser->validation(1);
+    my @warnings;
+    local $SIG{__WARN__} = sub { push @warnings, $_[0] };
+
+    eval { $parser->parse_string('<?xml version="1.0"?>'."\n"
+        .'<!DOCTYPE root SYSTEM "does-not-exist.dtd">'."\n"
+        .'<root/>') };
+
+    # TEST
+    ok(scalar(@warnings) > 0, "validation without load_ext_dtd emits a warning");
+
+    # TEST
+    like($warnings[0] || '', qr/validation requires load_ext_dtd/,
+         "warning message mentions load_ext_dtd");
+
+    # TEST
+    ok(!$@, "parse succeeded (validation was silently skipped)");
+}
+
+# No warning when load_ext_dtd is enabled with validation
+{
+    my $parser = XML::LibXML->new();
+    $parser->load_ext_dtd(1);
+    $parser->validation(1);
+    my @warnings;
+    local $SIG{__WARN__} = sub { push @warnings, $_[0] };
+
+    my $doc = $parser->parse_string(<<'EOF');
+<?xml version='1.0'?>
+<!DOCTYPE test [
+ <!ELEMENT test (#PCDATA)>
+]>
+<test>text</test>
+EOF
+
+    # TEST
+    is(scalar(@warnings), 0, "no warning when load_ext_dtd is enabled");
 }

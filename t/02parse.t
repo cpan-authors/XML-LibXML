@@ -897,6 +897,9 @@ EOXML
 
         $parser->validation(1);
 
+        # validation(1) without load_ext_dtd intentionally triggers a warning
+        local $SIG{__WARN__} = sub {};
+
         $parser->load_ext_dtd(0);
         my $doc3;
         eval {

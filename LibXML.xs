@@ -954,6 +954,10 @@ LibXML_init_parser( SV * self, xmlParserCtxtPtr ctxt ) {
            all DTD related flags
          */
         if ((parserOptions & XML_PARSE_DTDLOAD) == 0) {
+            if (parserOptions & XML_PARSE_DTDVALID) {
+                warn("XML::LibXML: validation requires load_ext_dtd; "
+                     "DTD validation will be skipped");
+            }
             parserOptions &= ~(XML_PARSE_DTDVALID | XML_PARSE_DTDATTR | XML_PARSE_NOENT );
         }
         if (ctxt) xmlCtxtUseOptions(ctxt, parserOptions);
