@@ -142,7 +142,8 @@ jobs:
       - name: Run tests under ASan
         run: |
           ASAN_LIB=$(gcc -print-file-name=libasan.so)
-          ASAN_OPTIONS="detect_leaks=0:halt_on_error=1" \
+          ASAN_OPTIONS="detect_leaks=1:halt_on_error=1" \
+            LSAN_OPTIONS="suppressions=${{ github.workspace }}/.github/lsan-suppressions.txt" \
             LD_PRELOAD="$ASAN_LIB" \
             make test
 

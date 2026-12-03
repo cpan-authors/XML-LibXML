@@ -1,0 +1,27 @@
+# LeakSanitizer suppressions for XML::LibXML CI
+#
+# These suppress known-benign leaks from libxml2 global state that
+# xmlCleanupParser() does not fully release and from Perl interpreter
+# internals that persist through process exit.
+
+# libxml2 global parser state and thread-safety primitives
+leak:xmlInitParser
+leak:xmlInitCharEncodingHandlers
+leak:xmlInitGlobals
+leak:xmlInitMemory
+leak:xmlNewRMutex
+leak:xmlNewMutex
+leak:xmlDictCreate
+leak:__xmlGlobalInitMutexLock
+leak:xmlInitializeDict
+leak:xmlBufCreate
+leak:xmlHashCreate
+leak:xmlRegisterCharEncodingHandler
+leak:xmlNewCharEncodingHandler
+leak:xmlCatalogAddLocal
+
+# Perl interpreter internals — global state alive at process exit
+leak:Perl_safesysmalloc
+leak:Perl_safesysrealloc
+leak:perl_alloc
+leak:perl_construct
