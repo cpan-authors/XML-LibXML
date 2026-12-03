@@ -92,6 +92,8 @@ my $xml = '<root xmlns:foo="http://example.com"><foo:child/></root>';
 SKIP: {
     eval { require Test::LeakTrace; 1 }
         or skip 'Test::LeakTrace not installed', 2;
+    skip 'Devel::Cover instrumentation creates false-positive leaks', 2
+        if $INC{'Devel/Cover.pm'};
 
     for (1..5) {
         my $d = XML::LibXML->new->parse_string($xml);
