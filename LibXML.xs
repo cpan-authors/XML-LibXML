@@ -1743,6 +1743,7 @@ _parse_string(self, string, dir = &PL_sv_undef)
         int validate;
         xmlDocPtr real_doc;
         int recover = 0;
+        char * input_filename = NULL;
 	PREINIT_SAVED_ERROR
     INIT:
         if (SvPOK(dir)) {
@@ -1802,13 +1803,31 @@ _parse_string(self, string, dir = &PL_sv_undef)
             validate = ctxt->options & XML_PARSE_DTDVALID ? 1 : 0;
             real_doc = ctxt->myDoc;
             ctxt->myDoc = NULL;
+            /* In libxml2 >= 2.14, doc->URL may alias input->filename
+             * instead of being an independent copy.  Save and NULL the
+             * filename so xmlFreeParserCtxt won't free it, then free
+             * exactly once below.  (GH #113) */
+            if (ctxt->input != NULL)
+            {
+                input_filename = (char *)ctxt->input->filename;
+                ctxt->input->filename = NULL;
+            }
             xmlFreeParserCtxt(ctxt);
         }
-        if ( real_doc != NULL ) {
-  	    if (real_doc->URL != NULL) { /* free "" assigned above */
-               xmlFree((char*) real_doc->URL);
-               real_doc->URL = NULL;
+        if (real_doc != NULL && real_doc->URL != NULL)
+        {
+            if ((const char *)real_doc->URL != input_filename)
+            {
+                xmlFree(input_filename);
             }
+            xmlFree((char *)real_doc->URL);
+            real_doc->URL = NULL;
+        }
+        else
+        {
+            xmlFree(input_filename);
+        }
+        if ( real_doc != NULL ) {
 
             if ( directory == NULL ) {
                 SV * newURI = sv_2mortal(newSVpvf("unknown-%p", (void*)real_doc));
