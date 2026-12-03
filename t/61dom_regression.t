@@ -15,11 +15,8 @@ use XML::LibXML;
 my $LEAK_TESTS = 15;
 my $CORRECTNESS_TESTS = 29;
 
-if ($HAS_LEAKTRACE) {
-    plan tests => $LEAK_TESTS + $CORRECTNESS_TESTS;
-}
-else {
-    plan tests => $CORRECTNESS_TESTS;
+plan tests => $LEAK_TESTS + $CORRECTNESS_TESTS;
+if (!$HAS_LEAKTRACE) {
     diag $RUNNING_COVER
         ? 'Skipping leak tests: Devel::Cover makes Test::LeakTrace unreliable'
         : 'Skipping leak tests: Test::LeakTrace not installed';
