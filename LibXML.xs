@@ -3366,12 +3366,12 @@ createDTD( self, Pname, extID, sysID )
         systemID   = Sv2C(sysID, NULL);
 
         dtd = xmlNewDtd( NULL, name, externalID, systemID );
-        dtd->doc = self;
 
         xmlFree(externalID);
         xmlFree(systemID);
         xmlFree(name);
         if ( dtd ) {
+            dtd->doc = self;
             RETVAL = PmmNodeToSv( (xmlNodePtr)dtd, PmmPROXYNODE(self) );
         }
         else {
@@ -6852,7 +6852,6 @@ addNewChild( self, namespaceURI, nodename )
         xmlChar * localname  = NULL;
         xmlChar * prefix     = NULL;
         xmlNodePtr newNode = NULL;
-        xmlNodePtr prev = NULL;
         xmlNsPtr ns = NULL;
     CODE:
         PERL_UNUSED_VAR(ix);
@@ -6902,19 +6901,9 @@ addNewChild( self, namespaceURI, nodename )
             }
         }
         xmlFree(name);
-        /* add the node to the parent node */
-        newNode->type = XML_ELEMENT_NODE;
-        newNode->parent = self;
-        newNode->doc = self->doc;
-
-        if (self->children == NULL) {
-            self->children = newNode;
-            self->last = newNode;
-        } else {
-            prev = self->last;
-            prev->next = newNode;
-            newNode->prev = prev;
-            self->last = newNode;
+        if (xmlAddChild(self, newNode) == NULL) {
+            xmlFreeNode(newNode);
+            XSRETURN_UNDEF;
         }
         RETVAL = PmmNodeToSv(newNode, PmmOWNERPO(PmmPROXYNODE(self)) );
     OUTPUT:
@@ -7519,6 +7508,7 @@ unique_key( self )
         key = xmlStrcat(key, (const xmlChar*)"|");
         key = xmlStrcat(key, ns->href);
         RETVAL = C2Sv(key, NULL);
+        xmlFree(key);
     OUTPUT:
         RETVAL
 
