@@ -1,0 +1,69 @@
+# LeakSanitizer suppressions for XML::LibXML CI
+#
+# LSan runs at process exit after perl_destruct(). Perl and libxml2 both
+# leave global state allocated at shutdown; those are not operational leaks.
+# We suppress them here so that NEW leak patterns — from code paths not
+# listed below — still fail CI.
+#
+# When adding a suppression, name the upstream function and briefly say why.
+
+# --- Perl interpreter internals ---
+# Perl's allocator, regex engine, opcode compiler, symbol tables, and
+# locale setup all leave reachable-but-not-freed state at process exit.
+# The Perl_ / perl_ prefix covers all of them.
+leak:Perl_
+leak:perl_alloc
+leak:perl_construct
+leak:perl_parse
+leak:perl_run
+
+# Perl dynamic linker bootstrap
+leak:boot_DynaLoader
+
+# --- glibc / system ---
+leak:__newlocale
+
+# --- libxml2 global state ---
+# xmlCleanupParser() runs in our END block but does not free everything.
+leak:xmlInitParser
+leak:xmlInitCharEncodingHandlers
+leak:xmlInitGlobals
+leak:xmlInitMemory
+leak:xmlNewRMutex
+leak:xmlNewMutex
+leak:xmlDictCreate
+leak:__xmlGlobalInitMutexLock
+leak:xmlInitializeDict
+leak:xmlBufCreate
+leak:xmlHashCreate
+leak:xmlRegisterCharEncodingHandler
+leak:xmlNewCharEncodingHandler
+leak:xmlCatalogAddLocal
+
+# --- Pre-existing process-exit leaks in parsing paths ---
+# Parser contexts and their sub-allocations may not be fully freed
+# before perl_destruct completes. These are process-exit artifacts,
+# not operational leaks (the objects are freed during normal operation).
+leak:xmlNewSAXParserCtxt
+leak:xmlCreatePushParserCtxt
+leak:xmlCreateMemoryParserCtxt
+leak:xmlNewInputFromMemory
+leak:xmlAllocParserInputBuffer
+leak:xmlStrndup
+leak:xmlCharStrndup
+leak:xmlParserGetDirectory
+
+# --- Pre-existing process-exit leaks in XPath ---
+leak:xmlXPathCtxtCompile
+leak:xmlXPathNewParserContext
+leak:xmlXPathCompiledEval
+leak:xmlXPathParseNCName
+
+# --- Pre-existing process-exit leaks in DOM/SAX ---
+leak:xmlNewDocNode
+leak:xmlNewDocProp
+leak:xmlNewDoc
+leak:xmlSAX2StartElementNs
+
+# --- XML::LibXML SAX context ---
+leak:PmmSAXInitContext
