@@ -256,6 +256,10 @@ EOT
 </root>
 EOT
 
+    # libxml2 2.9.1 SAX2 endElementNs reports the column at the start of
+    # the name inside the close tag; later versions report after the '>'.
+    my $end_col = XML::LibXML::LIBXML_VERSION() > 20901 ? 8 : 3;
+
     my $expecting = [
         start_document => [ 2, 1  ],
         start_element  => [ 2, 6  ],
@@ -266,8 +270,8 @@ EOT
         characters     => [ 5, 20 ],
         end_cdata      => [ 5, 20 ],
         characters     => [ 6, 1  ],
-        end_element    => [ 6, 8  ],
-        end_document   => [ 6, 8  ],
+        end_element    => [ 6, $end_col ],
+        end_document   => [ 6, $end_col ],
     ];
 
     # TEST
