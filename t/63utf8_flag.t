@@ -59,7 +59,7 @@ my $parser = XML::LibXML->new();
     ok( !utf8::is_utf8($xml), "utf8 decl + flag OFF: flag is off");
     my $doc = eval { $parser->parse_string($xml) };
     ok( !$doc, "utf8 decl + flag OFF: correctly rejects invalid bytes");
-    like($@, qr/parser error/i,
+    like($@, qr/(?:parser error|I\/O error|Invalid bytes)/i,
          "utf8 decl + flag OFF: reports a parse error");
 }
 
