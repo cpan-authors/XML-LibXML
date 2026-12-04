@@ -4573,6 +4573,10 @@ setNodeName( self , value )
             localname = xmlSplitQName2(string, &prefix);
 	    if ( localname == NULL ) {
 	      localname = xmlStrdup( string );
+	      if ( localname == NULL ) {
+	          xmlFree(string);
+	          croak("Out of memory");
+	      }
 	    }
             xmlNodeSetName(self, localname );
             xmlFree(localname);
@@ -4605,6 +4609,10 @@ setRawName( self, value )
             localname = xmlSplitQName2(string, &prefix);
             if ( localname == NULL ) {
                 localname = xmlStrdup( string );
+                if ( localname == NULL ) {
+                    xmlFree(string);
+                    XSRETURN_UNDEF;
+                }
             }
             xmlNodeSetName(self, localname );
             xmlFree(localname);
