@@ -7053,8 +7053,9 @@ insertData( self, offset, value )
                 else {
                     domSetNodeValue( self, encstring );
                 }
-                xmlFree(encstring);
             }
+            if ( encstring != NULL )
+                xmlFree(encstring);
         }
 
 void
