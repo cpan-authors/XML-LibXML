@@ -8,6 +8,10 @@ on:
       - '*'
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
 
   author-testing:
@@ -228,7 +232,7 @@ jobs:
 
   linux:
     name: "Perl ${{ matrix.perl-version }}"
-    needs: [perl-versions, libxml2]
+    needs: [perl-versions]
     runs-on: ubuntu-latest
 
     env:
