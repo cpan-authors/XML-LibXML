@@ -51,11 +51,17 @@ extern "C" {
 /* #define NSDEFAULTURI "http://www.w3.org/XML/1998/namespace" */
 #define NSDEFAULTURI "http://www.w3.org/2000/xmlns/"
 /* Per-element namespace declaration frame for SAX2 end_prefix_mapping */
+typedef struct _PmmNsBinding PmmNsBinding;
+struct _PmmNsBinding {
+    xmlChar *prefix;
+    xmlChar *uri;
+};
+
 typedef struct _PmmNsFrame PmmNsFrame;
 struct _PmmNsFrame {
     PmmNsFrame *parent;
     int nb_namespaces;
-    xmlChar **pairs; /* [prefix0, uri0, prefix1, uri1, ...] (owned copies) */
+    PmmNsBinding *bindings; /* owned copies */
 };
 
 typedef struct {
@@ -337,25 +343,25 @@ PmmNsFramePush(PmmSAXVectorPtr sax, int nb_namespaces,
     frame->nb_namespaces = nb_namespaces;
     if (nb_namespaces > 0)
     {
-        frame->pairs = (xmlChar **)xmlMalloc(2 * nb_namespaces * sizeof(xmlChar *));
-        if (frame->pairs == NULL)
+        frame->bindings = (PmmNsBinding *)xmlMalloc(nb_namespaces * sizeof(PmmNsBinding));
+        if (frame->bindings == NULL)
         {
             xmlFree(frame);
             return;
         }
         for (i = 0; i < nb_namespaces; i++)
         {
-            frame->pairs[2 * i]     = namespaces[2 * i]
-                                      ? xmlStrdup(namespaces[2 * i])
-                                      : NULL;
-            frame->pairs[2 * i + 1] = namespaces[2 * i + 1]
-                                      ? xmlStrdup(namespaces[2 * i + 1])
-                                      : NULL;
+            frame->bindings[i].prefix = namespaces[2 * i]
+                                        ? xmlStrdup(namespaces[2 * i])
+                                        : NULL;
+            frame->bindings[i].uri    = namespaces[2 * i + 1]
+                                        ? xmlStrdup(namespaces[2 * i + 1])
+                                        : NULL;
         }
     }
     else
     {
-        frame->pairs = NULL;
+        frame->bindings = NULL;
     }
     sax->ns_frames = frame;
 }
@@ -374,18 +380,18 @@ PmmNsFramePop(PmmSAXVectorPtr sax)
     parent = frame->parent;
     for (i = 0; i < frame->nb_namespaces; i++)
     {
-        if (frame->pairs[2 * i])
+        if (frame->bindings[i].prefix)
         {
-            xmlFree(frame->pairs[2 * i]);
+            xmlFree(frame->bindings[i].prefix);
         }
-        if (frame->pairs[2 * i + 1])
+        if (frame->bindings[i].uri)
         {
-            xmlFree(frame->pairs[2 * i + 1]);
+            xmlFree(frame->bindings[i].uri);
         }
     }
-    if (frame->pairs)
+    if (frame->bindings)
     {
-        xmlFree(frame->pairs);
+        xmlFree(frame->bindings);
     }
     xmlFree(frame);
     sax->ns_frames = parent;
@@ -1143,8 +1149,8 @@ PSaxEndElementNs(void *ctx,
         int j;
         for (j = frame->nb_namespaces - 1; j >= 0; j--)
         {
-            const xmlChar *ns_prefix = frame->pairs[j * 2];
-            const xmlChar *ns_uri    = frame->pairs[j * 2 + 1];
+            const xmlChar *ns_prefix = frame->bindings[j].prefix;
+            const xmlChar *ns_uri    = frame->bindings[j].uri;
             if ( !xmlStrEqual(ns_prefix, (const xmlChar *)"xml") )
             {
                 PSaxEndPrefix(sax, ns_prefix, ns_uri, handler);
