@@ -838,15 +838,21 @@ sub parse_string {
         croak("Empty String");
     }
 
+    my @args = @_;
+    if (utf8::is_utf8($args[0])) {
+        $args[0] = "" . $args[0];
+        utf8::encode($args[0]);
+        $args[0] =~ s/\A(<\?xml\b[^?]*?)\s+encoding\s*=\s*(?:"[^"]*"|'[^']*')/$1/s;
+    }
+
     $self->{_State_} = 1;
     my $result;
 
     $self->_init_callbacks();
 
     if ( defined $self->{SAX} ) {
-        my $string = shift;
         $self->{SAX_ELSTACK} = [];
-        eval { $result = $self->_parse_sax_string($string); };
+        eval { $result = $self->_parse_sax_string($args[0]); };
         my $err = $@;
         $self->{_State_} = 0;
         if ($err) {
@@ -856,7 +862,7 @@ sub parse_string {
         }
     }
     else {
-        eval { $result = $self->_parse_string( @_ ); };
+        eval { $result = $self->_parse_string( @args ); };
 
         my $err = $@;
         $self->{_State_} = 0;
