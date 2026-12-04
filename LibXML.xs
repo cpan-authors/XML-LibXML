@@ -1716,6 +1716,44 @@ isValidName(...)
     OUTPUT:
         RETVAL
 
+int
+isValidNCName(...)
+    PREINIT:
+        xmlChar * name = NULL;
+        SV * name_sv;
+    CODE:
+        if (items == 0)
+            croak("Usage: XML::LibXML::isValidNCName($name)");
+        name_sv = ST(items - 1);
+        name = Sv2C(name_sv, NULL);
+        if (name == NULL || *name == 0)
+            RETVAL = 0;
+        else
+            RETVAL = xmlValidateNCName(name, 0) == 0;
+        if (name != NULL)
+            xmlFree(name);
+    OUTPUT:
+        RETVAL
+
+int
+isValidQName(...)
+    PREINIT:
+        xmlChar * name = NULL;
+        SV * name_sv;
+    CODE:
+        if (items == 0)
+            croak("Usage: XML::LibXML::isValidQName($name)");
+        name_sv = ST(items - 1);
+        name = Sv2C(name_sv, NULL);
+        if (name == NULL || *name == 0)
+            RETVAL = 0;
+        else
+            RETVAL = xmlValidateQName(name, 0) == 0;
+        if (name != NULL)
+            xmlFree(name);
+    OUTPUT:
+        RETVAL
+
 void
 END()
     CODE:
