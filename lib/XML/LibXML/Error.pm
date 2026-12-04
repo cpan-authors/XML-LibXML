@@ -109,14 +109,11 @@ for my $field (qw<code _prev level file line nodename message column context
             ) : ()),
       }, $class;
     } else {
-      # Flat errors bypass the structured error handler, so they carry
-      # no level.  On libxml2 >= 2.6.21 (WITH_SERRORS), real parsing
-      # errors use the structured handler; flat messages are typically
-      # debug/diagnostic output (e.g. XML_DEBUG_CATALOG trace).  Treat
-      # them as warnings so they don't abort parsing (GH #189).
+      # !!!! problem : got a flat error
+      # warn("PROBLEM: GOT A FLAT ERROR $xE\n");
       $terr =bless {
         domain  => 0,
-        level   => XML_ERR_WARNING,
+        level   => 2,
         code    => -1,
         message => $xE,
         file    => undef,
