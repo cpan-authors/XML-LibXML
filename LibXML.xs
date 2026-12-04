@@ -4558,7 +4558,7 @@ setNodeName( self , value )
     PREINIT:
         xmlChar* string;
         xmlChar* localname;
-        xmlChar* prefix;
+        xmlChar* prefix = NULL;
     CODE:
         PERL_UNUSED_VAR(ix);
         string = nodeSv2C( value , self );
@@ -4573,6 +4573,10 @@ setNodeName( self , value )
             localname = xmlSplitQName2(string, &prefix);
 	    if ( localname == NULL ) {
 	      localname = xmlStrdup( string );
+	      if ( localname == NULL ) {
+	          xmlFree(string);
+	          croak("Out of memory");
+	      }
 	    }
             xmlNodeSetName(self, localname );
             xmlFree(localname);
@@ -4591,7 +4595,7 @@ setRawName( self, value )
     PREINIT:
         xmlChar* string;
         xmlChar* localname;
-        xmlChar* prefix;
+        xmlChar* prefix = NULL;
     CODE:
         string = nodeSv2C( value , self );
         if ( !string || xmlStrlen( string) <= 0 ) {
@@ -4603,6 +4607,13 @@ setRawName( self, value )
 	     || self->type == XML_PI_NODE)
 	    && self->ns ){
             localname = xmlSplitQName2(string, &prefix);
+            if ( localname == NULL ) {
+                localname = xmlStrdup( string );
+                if ( localname == NULL ) {
+                    xmlFree(string);
+                    XSRETURN_UNDEF;
+                }
+            }
             xmlNodeSetName(self, localname );
             xmlFree(localname);
             xmlFree(prefix);
