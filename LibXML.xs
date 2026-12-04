@@ -257,11 +257,35 @@ LibXML_flat_handler(SV * saved_error, const char * msg, ...)
 {
     SV* sv;
     va_list args;
+    const char *s;
 
     sv = newSVpv("",0);
     va_start(args, msg);
     sv_vcatpvf(sv, msg, &args);
     va_end(args);
+
+    /* On libxml2 < 2.13, XML_DEBUG_CATALOG=1 routes catalog debug
+       trace through xmlGenericError, which lands here and would
+       otherwise accumulate as a fatal error.  Filter recognized
+       catalog debug prefixes so they are silently dropped (GH #189).
+       On libxml2 >= 2.13 (upstream commit 55fdd17) catalog debug
+       no longer reaches this handler. */
+    s = SvPV_nolen(sv);
+    if (getenv("XML_DEBUG_CATALOG") != NULL &&
+        (strncmp(s, "Catalog", 7) == 0 ||
+         strncmp(s, "Free catalog", 12) == 0 ||
+         strncmp(s, "Found ", 6) == 0 ||
+         strncmp(s, "Using ", 6) == 0 ||
+         strncmp(s, "Trying ", 7) == 0 ||
+         strncmp(s, "Resolve", 7) == 0 ||
+         strncmp(s, "Add ", 4) == 0 ||
+         strncmp(s, "Looking ", 8) == 0 ||
+         strncmp(s, "No matching", 11) == 0))
+    {
+        SvREFCNT_dec(sv);
+        return;
+    }
+
     xs_warn("flat error\n");
     LibXML_struct_error_callback( saved_error, sv);
 }
