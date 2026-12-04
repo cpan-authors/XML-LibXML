@@ -4082,9 +4082,14 @@ importNode( self, node, dummy=0 )
 
         ret = domImportNode( self, node, 0, 1 );
         if ( ret ) {
-            docfrag = PmmNewFragment( self );
-            xmlAddChild( PmmNODE(docfrag), ret );
-            RETVAL = PmmNodeToSv( ret, docfrag);
+            if ( ret->type == XML_ATTRIBUTE_NODE ) {
+                RETVAL = PmmNodeToSv( ret, PmmPROXYNODE(self) );
+            }
+            else {
+                docfrag = PmmNewFragment( self );
+                xmlAddChild( PmmNODE(docfrag), ret );
+                RETVAL = PmmNodeToSv( ret, docfrag );
+            }
         }
         else {
             XSRETURN_UNDEF;
@@ -4112,10 +4117,16 @@ adoptNode( self, node )
         ret = domImportNode( self, node, 1, 1 );
 
         if ( ret ) {
-            docfrag = PmmNewFragment( self );
-            RETVAL = PmmNodeToSv(node, docfrag);
-            xmlAddChild( PmmNODE(docfrag), ret );
-            PmmFixOwner(SvPROXYNODE(RETVAL), docfrag);
+            if ( ret->type == XML_ATTRIBUTE_NODE ) {
+                RETVAL = PmmNodeToSv( node, PmmPROXYNODE(self) );
+                PmmFixOwner( SvPROXYNODE(RETVAL), PmmPROXYNODE(self) );
+            }
+            else {
+                docfrag = PmmNewFragment( self );
+                RETVAL = PmmNodeToSv(node, docfrag);
+                xmlAddChild( PmmNODE(docfrag), ret );
+                PmmFixOwner(SvPROXYNODE(RETVAL), docfrag);
+            }
         }
         else {
             XSRETURN_UNDEF;
