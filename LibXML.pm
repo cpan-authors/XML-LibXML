@@ -840,6 +840,7 @@ sub parse_string {
 
     my @args = @_;
     if (utf8::is_utf8($args[0])) {
+        $args[0] = "" . $args[0];
         utf8::encode($args[0]);
         $args[0] =~ s/\A(<\?xml\b[^?]*?)\s+encoding\s*=\s*(?:"[^"]*"|'[^']*')/$1/s;
     }

@@ -4,7 +4,7 @@ use warnings;
 # GH #72: parse_string behavior must not depend on Perl's internal
 # string representation (the UTF-8 flag / is_utf8 state).
 
-use Test::More tests => 18;
+use Test::More tests => 20;
 use XML::LibXML;
 
 my $parser = XML::LibXML->new();
@@ -96,4 +96,16 @@ my $parser = XML::LibXML->new();
     my $doc = eval { $parser->parse_string($xml) };
     ok($doc, "standalone preserved: parses") or diag("parse error: $@");
     is($doc->standalone, 1, "standalone preserved: standalone=1") if $doc;
+}
+
+# --- parse_string must not modify the caller's string ---
+{
+    my $xml = qq{<?xml version="1.0" encoding="utf-8"?>\n<place>caf\x{e9}</place>};
+    utf8::upgrade($xml);
+    my $orig = $xml;
+    eval { $parser->parse_string($xml) };
+    # TEST
+    is($xml, $orig, "caller string not modified after parse_string");
+    # TEST
+    ok(utf8::is_utf8($xml), "caller string UTF-8 flag preserved");
 }
