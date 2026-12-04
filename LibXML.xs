@@ -1008,7 +1008,7 @@ LibXML_test_node_name( xmlChar * name )
 /* Returns 1 if an element or attribute in @list, or below it, uses a
  * namespace stored in @doc->oldNs (in practice the built-in "xml"
  * namespace). @list must be a parentless node list, as returned by
- * xmlParseBalancedChunkMemory. Used by _parse_xml_chunk (GH #254).
+ * xmlParseInNodeContext. Used by _parse_xml_chunk (GH #254).
  */
 static int
 LibXML_list_uses_doc_ns(xmlNodePtr list, xmlDocPtr doc)
@@ -2413,7 +2413,8 @@ _parse_xml_chunk(self, svchunk, enc = &PL_sv_undef)
         xmlNodePtr rv = NULL;
         SV** item;
         int parserOptions = 0;
-        int oldKeepBlanks;
+        int retCode;
+        xmlNodePtr ctxt_node;
         xmlDocPtr doc = NULL;
         PREINIT_SAVED_ERROR
     INIT:
@@ -2432,11 +2433,11 @@ _parse_xml_chunk(self, svchunk, enc = &PL_sv_undef)
 
         if ( chunk != NULL ) {
             recover = LibXML_get_recover(real_obj);
-            /* GH #254: before 2.13, xmlParseBalancedChunkMemory with a
-               NULL doc leaks the xmlNs for the built-in "xml" prefix.
-               GH #305: on 2.13+, a NULL doc causes xmlAddID to
-               misclassify xml:id as a duplicate ("ID already defined").
-               Always parse into a private document to avoid both. */
+            /* GH #254, GH #305: use xmlParseInNodeContext with a
+               private document and a root element as context.  This
+               avoids the xml-namespace leak (GH #254), the xml:id
+               duplicate-ID misclassification (GH #305), and the
+               xmlKeepBlanksDefault hack (RT #76696). */
             doc = xmlNewDoc(BAD_CAST "1.0");
             if (doc == NULL) {
                 xmlFree(chunk);
@@ -2445,29 +2446,30 @@ _parse_xml_chunk(self, svchunk, enc = &PL_sv_undef)
                 croak("_parse_xml_chunk: failed to create document\n");
             }
 
+            ctxt_node = xmlNewDocNode(doc, NULL, BAD_CAST "c", NULL);
+            if (ctxt_node == NULL) {
+                xmlFreeDoc(doc);
+                xmlFree(chunk);
+                LibXML_cleanup_parser();
+                CLEANUP_ERROR_HANDLER;
+                croak("_parse_xml_chunk: failed to create context node\n");
+            }
+            xmlDocSetRootElement(doc, ctxt_node);
+
             item = hv_fetch( real_obj, "XML_LIBXML_PARSER_OPTIONS", 25, 0 );
             if (item != NULL && SvOK(*item)) parserOptions = sv_2iv(*item);
+            if (recover) parserOptions |= XML_PARSE_RECOVER;
 
-            /*
-             * Without this if/else conditional, NOBLANKS has no effect.
-             *
-             * For more information, see:
-             *
-             * https://rt.cpan.org/Ticket/Display.html?id=76696
-             *
-             * This hack should be removed once libxml2 offers a better
-             * API. See https://gitlab.gnome.org/GNOME/libxml2/-/issues/727
-             */
-            if (parserOptions & XML_PARSE_NOBLANKS) {
-                oldKeepBlanks = xmlKeepBlanksDefault(0);
+            retCode = xmlParseInNodeContext(ctxt_node,
+                                            (const char *)chunk,
+                                            xmlStrlen(chunk),
+                                            parserOptions, &rv);
+            if (retCode != 0 && !recover) {
+                if (rv != NULL) {
+                    xmlFreeNodeList(rv);
+                    rv = NULL;
+                }
             }
-            else {
-                oldKeepBlanks = xmlKeepBlanksDefault(1);
-            }
-
-            rv = domReadWellBalancedString( doc, chunk, recover );
-
-            xmlKeepBlanksDefault(oldKeepBlanks);
 
             /* Hand back nodes that do not belong to any document, as
                before, so the fragment below stays the owner of its own
